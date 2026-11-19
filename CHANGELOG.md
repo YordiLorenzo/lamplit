@@ -8,8 +8,9 @@ Every release of Lamplit, newest first. The format follows
 
 ### Highlights
 
-- Your own art: a cover, background, logo and trailer from files on the PC.
 - Emulators: Lamplit finds the emulators on the PC and lists the games they already know, each started full screen.
+- HDR per game: on, off or as it was, and back when the game closes.
+- Your own art: a cover, background, logo and trailer from files on the PC.
 
 ### Added
 
@@ -33,6 +34,11 @@ Every release of Lamplit, newest first. The format follows
 - Your own trailer plays where a trailer from Steam would: stay on the cover for 2.5 seconds, as set in **Settings >
   Sound > Trailers**, its first minute on a loop. It doesn't need **Find art online**. It plays in a format WebView2
   plays, such as H.264, VP9 or AV1.
+
+- **HDR** in a game's menu, on a screen that can show HDR: As it was (the default), On or Off. Cross steps to the
+  next choice, and Left and Right step too. Lamplit switches Windows HDR before the game opens, which the starting
+  screen shows, and puts it back to how it was when the game closes. When you switch HDR in Windows while the game
+  runs, Lamplit leaves it as you set it. A change while the game runs applies at once.
 
 ### Fixed
 
