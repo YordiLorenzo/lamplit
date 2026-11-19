@@ -23,6 +23,7 @@
     },
     "manual": false,
     "requires": ["steam", "ea"],
-    "emulator": null
+    "emulator": null,
+    "hdr": "as_it_was"
   }
 ]
