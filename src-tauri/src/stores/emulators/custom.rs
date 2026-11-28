@@ -32,7 +32,7 @@ pub struct Added {
     pub folder: PathBuf,
     /// The file types to list there, in lower case without the dot.
     pub extensions: Vec<String>,
-    /// The arguments, with `{rom}` for the game; empty for `"<rom>"` alone. Not used for a known emulator.
+    /// The arguments, with `{rom}` for the game. Empty: a known emulator's own command line, else `"<rom>"` alone.
     #[serde(default)]
     pub args: String,
 }
@@ -68,9 +68,13 @@ pub fn games(added: &Added) -> Vec<Game> {
     discs::group(roms)
         .into_iter()
         .map(|rom| {
+            // What the player typed wins: a known emulator's command line may need what a folder doesn't say, such as
+            // RetroArch's core.
             let args = match profile {
-                Some(profile) => (profile.args)(&Install { profile, exe: added.exe.clone() }, &rom),
-                None => args::fill(&added.args, &rom.path.to_string_lossy()),
+                Some(profile) if added.args.trim().is_empty() => {
+                    (profile.args)(&Install { profile, exe: added.exe.clone() }, &rom)
+                }
+                _ => args::fill(&added.args, &rom.path.to_string_lossy()),
             };
             super::game(&key, &name, &added.exe, args, rom)
         })

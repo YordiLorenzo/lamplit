@@ -46,7 +46,8 @@ fn article_in_front(title: &str) -> String {
 /// The title with the disc tag taken out, for telling the discs of one game: "Racer (USA) (Disc 2)" →
 /// Some(("Racer (USA)", 2)). None for a file that names no disc.
 pub fn without_disc(name: &str) -> Option<(String, u32)> {
-    let lower = name.to_lowercase();
+    // ASCII lower case keeps every byte where it was, so its offsets cut `name` at the same places.
+    let lower = name.to_ascii_lowercase();
     let at = lower.find("(disc ")?;
     let close = at + lower[at..].find(')')?;
     let number: u32 = lower[at + 6..close].split_whitespace().next()?.parse().ok()?;
@@ -92,5 +93,8 @@ mod tests {
         assert_eq!(without_disc("Racer (Disc 2 of 3)"), Some(("Racer".into(), 2)));
         assert_eq!(without_disc("Racer (USA)"), None);
         assert_eq!(without_disc("Disco Racer (USA)"), None);
+        // Letters whose lower case is longer or shorter in bytes than they are.
+        assert_eq!(without_disc("İnci (Disc 1).chd"), Some(("İnci.chd".into(), 1)));
+        assert_eq!(without_disc("\u{212a}art (DISC 2)"), Some(("\u{212a}art".into(), 2)));
     }
 }

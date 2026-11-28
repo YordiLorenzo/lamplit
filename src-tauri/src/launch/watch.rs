@@ -55,7 +55,10 @@ impl Watch {
     fn of(g: &Game) -> Self {
         let dirs = std::iter::once(&g.dir).chain(&g.extra_dirs).map(|d| format!("{}\\", folder_key(d))).collect();
         let launched = match &g.launch {
-            Launch::Exe(exe) | Launch::ExeArgs(exe, _) if g.store.is_none() => Some((folder_key(exe), Arc::default())),
+            Launch::Exe(exe) | Launch::ExeArgs(exe, _) if g.store.is_none() => {
+                let lineage = Lineage { only_new: g.emulator.is_some(), ..Lineage::default() };
+                Some((folder_key(exe), Arc::new(Mutex::new(lineage))))
+            }
             _ => None,
         };
         Watch { dirs, names: g.exe_names.clone(), launched, opened: Instant::now() }
@@ -173,6 +176,9 @@ pub struct Lineage {
     game: HashMap<(u32, u64), Member>,
     /// When the process Lamplit started began (`Watch::seed`).
     since: Option<u64>,
+    /// An emulated game: the emulator's exe counts only from the launch on. An emulator the player had open already
+    /// runs another game, or its menu, and must neither keep this game's session going nor close with it.
+    only_new: bool,
 }
 
 /// One of the game's processes.
@@ -190,7 +196,10 @@ impl Lineage {
     /// came through a step no look saw (see `came_through_unseen`), other than the programs in NOT_THE_GAME, and
     /// returns those that run now. `dirs`: the game's folders.
     fn update(&mut self, exe: &str, dirs: &[String], procs: &[Proc]) -> HashSet<u32> {
-        for p in procs.iter().filter(|p| p.exe.is_some_and(|e| folder_key(e) == exe)) {
+        let new = |p: &Proc| !self.only_new || self.since.is_some_and(|since| p.started >= since);
+        let runs_exe: Vec<&Proc> =
+            procs.iter().filter(|p| p.exe.is_some_and(|e| folder_key(e) == exe) && new(p)).collect();
+        for p in runs_exe {
             self.add(p, true);
         }
         let not_the_game = |p: &Proc| NOT_THE_GAME.iter().any(|n| p.name.eq_ignore_ascii_case(n));
@@ -736,6 +745,36 @@ mod tests {
         assert!(watch.track(&game).is_empty(), "nothing else leads to it");
         watch.seed(launcher);
         assert_eq!(watch.track(&game), HashSet::from([2]));
+    }
+
+    #[test]
+    fn an_emulator_the_player_had_open_already_isnt_the_game_it_starts() {
+        let exe = r"C:\Emulators\RetroArch\retroarch.exe";
+        let mut game = Game::new(
+            r"emu:retroarch:d:\roms\racer.nes".into(),
+            "Racer".into(),
+            None,
+            PathBuf::from(r"D:\ROMs\Racer.nes"),
+            Launch::ExeArgs(PathBuf::from(exe), "-f".into()),
+        );
+        game.emulator = Some(crate::stores::emulators::Emulated {
+            key: "retroarch".into(),
+            name: "RetroArch".into(),
+            platform: None,
+            art: crate::stores::emulators::ArtKey::default(),
+        });
+        let watch = Watch::of(&game);
+        let started = launcher();
+        let (pid, at) = (started.pid, started.started);
+        watch.seed(started);
+        // RetroArch's menu, open on the desktop since a minute before Play.
+        let open_before = proc(2, exe, at - 60, Some(900));
+        let this_game = proc(pid, exe, at, Some(900));
+        assert_eq!(watch.track(&[open_before, this_game]), [pid].into(), "Close game would close the other RetroArch");
+        assert_eq!(watch.own_pids(&[open_before, this_game]), [pid].into());
+        // The negative control: for a game added by hand, a copy that runs already is the game, brought back.
+        let by_hand = racer(exe, r"C:\Emulators\RetroArch");
+        assert!(by_hand.track(&[open_before]).contains(&2));
     }
 
     #[test]

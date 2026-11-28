@@ -18,7 +18,7 @@
 
 use super::{ArtKey, Install, Profile, Rom, args, resolve};
 use crate::error::Result;
-use crate::files::{file_name, read_text};
+use crate::files::{file_name, on_a_drive, read_text};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -59,6 +59,10 @@ fn games_with(install: &Install, appdata: Option<&Path>) -> Result<Vec<Rom>> {
     let thumbnails = folder("thumbnails_directory", r":\thumbnails");
     let mut out = Vec::new();
     let mut coreless = 0;
+    // A folder on a server: Windows would sign in to it with the player's account.
+    if !on_a_drive(&playlists) {
+        return Ok(Vec::new());
+    }
     let Ok(listing) = std::fs::read_dir(&playlists) else { return Ok(Vec::new()) };
     let mut files: Vec<PathBuf> = listing.flatten().map(|e| e.path()).collect();
     files.sort();
@@ -69,7 +73,7 @@ fn games_with(install: &Install, appdata: Option<&Path>) -> Result<Vec<Rom>> {
         let Some(text) = read_text(file) else { continue };
         let playlist = super::stem(file);
         for item in parse(&text) {
-            let core = item.core.as_deref().map(|c| expand(dir, c)).filter(|c| c.is_file());
+            let core = item.core.as_deref().map(|c| expand(dir, c)).filter(|c| on_a_drive(c) && c.is_file());
             if core.is_none() {
                 coreless += 1;
                 continue;
@@ -263,6 +267,9 @@ mod tests {
         put(&appdata.join("retroarch.cfg"), &format!("playlist_directory = \"{}\"\n", lists.display()));
         let roms = games_with(&ra, Some(&appdata)).unwrap();
         assert_eq!(roms.iter().map(|r| r.core.clone()).collect::<Vec<_>>(), [Some(core)]);
+        // A playlist folder or a core on a server is never read.
+        put(&appdata.join("retroarch.cfg"), "playlist_directory = \"\\\\nas\\retroarch\\playlists\"\n");
+        assert!(games_with(&ra, Some(&appdata)).unwrap().is_empty());
         // A retroarch.cfg beside the exe wins: this one points at an empty folder.
         put(&ra.dir().join("retroarch.cfg"), "playlist_directory = \":\\playlists\"\n");
         assert!(games_with(&ra, Some(&appdata)).unwrap().is_empty());
