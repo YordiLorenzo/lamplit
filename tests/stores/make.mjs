@@ -102,4 +102,43 @@ const work = mkdtempSync(path.join(tmpdir(), 'lamplit-stores-'));
   db.exec('ROLLBACK');
   db.close();
 }
+
+// mGBA's library.sqlite3, its tables as mGBA's src/core/library.c (mLibraryLoad) creates them, its paths with `/`
+// as mGBA writes them on Windows too (PATH_SEP in include/mgba-util/vfs.h): a folder, a subfolder, an archive, a Game
+// Boy Advance game, a Game Boy Color game, a Game Boy game with its own title, one whose models mGBA didn't record,
+// and a path without a folder.
+{
+  const file = path.join(work, 'mgba-library.sqlite3');
+  const db = new DatabaseSync(file);
+  db.exec(`PRAGMA page_size = 1024;
+    CREATE TABLE IF NOT EXISTS version (tname TEXT NOT NULL PRIMARY KEY, version INTEGER NOT NULL DEFAULT 1);
+    CREATE TABLE IF NOT EXISTS roots (rootid INTEGER NOT NULL PRIMARY KEY ASC, path TEXT NOT NULL UNIQUE,
+      mtime INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS roms (romid INTEGER NOT NULL PRIMARY KEY ASC, internalTitle TEXT, internalCode TEXT,
+      platform INTEGER NOT NULL DEFAULT -1, models INTEGER NULL, size INTEGER, crc32 INTEGER, md5 BLOB, sha1 BLOB);
+    CREATE TABLE IF NOT EXISTS paths (pathid INTEGER NOT NULL PRIMARY KEY ASC,
+      romid INTEGER NOT NULL REFERENCES roms(romid) ON DELETE CASCADE, path TEXT NOT NULL,
+      mtime INTEGER NOT NULL DEFAULT 0, rootid INTEGER REFERENCES roots(rootid) ON DELETE CASCADE, customTitle TEXT,
+      CONSTRAINT location UNIQUE (path, rootid));
+    CREATE INDEX IF NOT EXISTS crc32 ON roms (crc32);`);
+  const root = db.prepare('INSERT INTO roots (rootid, path) VALUES (?, ?)');
+  root.run(1, 'D:/ROMs/GBA');
+  root.run(2, 'D:/ROMs/GBA/Mono');
+  root.run(3, 'D:/ROMs/GBA/Pack (USA).zip');
+  const rom = db.prepare('INSERT INTO roms (romid, internalTitle, internalCode, platform, models) VALUES (?, ?, ?, ?, ?)');
+  rom.run(1, 'RACER', 'AGB-ARCE', 0, null);
+  rom.run(2, 'COLOUR QUEST', 'CGB-BCQE', 1, 0x80);
+  rom.run(3, 'MONO', 'DMG-', 1, 0x40 | 0x20);
+  rom.run(4, 'OLD SCAN', 'CGB-', 1, null);
+  rom.run(5, 'INSIDE', 'AGB-AINE', 0, null);
+  const add = db.prepare('INSERT INTO paths (romid, path, rootid, customTitle) VALUES (?, ?, ?, ?)');
+  add.run(1, 'Racer (USA).gba', 1, null);
+  add.run(2, 'Colour Quest (USA, Europe).gbc', 2, null);
+  add.run(3, 'Mono Puzzle (Japan).gb', 2, 'Mono Puzzle');
+  add.run(4, 'Old Scan (USA).gbc', 2, null);
+  add.run(5, 'Inside (USA).gba', 3, null);
+  add.run(1, 'Orphan (USA).gba', null, null);
+  db.close();
+  copyFileSync(file, path.join(here, 'mgba-library.sqlite3'));
+}
 rmSync(work, { recursive: true });
