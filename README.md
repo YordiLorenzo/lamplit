@@ -556,8 +556,9 @@ read them before posting one. If Lamplit cannot open, attach the relevant log in
 
 ### Does it send anything online?
 
-Game art requests go to Steam's store while **Find art online** is on: names of games that aren't from Steam, Change
-art searches, Steam app ids and your country. About this game and trailers send the game's Steam app id to Steam's
+Game art requests go to Steam's store while **Find art online** is on: names of games that aren't from Steam or an
+emulator, Change art searches, Steam app ids and your country. For an emulated game, the system and the game's name go
+to libretro's thumbnail server and libretro's copy of it on GitHub instead. About this game and trailers send the game's Steam app id to Steam's
 store, and trailers stream from Steam's video servers. Update checks go to GitHub while **Check by itself** is on, or
 when you choose a manual check. The automatic check sends no installed version, game names or device identifiers, and
 downloads no installer. Both switches start on. Details are in
