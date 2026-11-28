@@ -1,5 +1,6 @@
-// The games Lamplit shows: found by discover.rs, recently played first, with art from art.rs (and the player's own
-// files from own_art.rs) and what the player keeps per game from user_data.rs, including the games they added by hand
+// The games Lamplit shows: found by discover.rs, recently played first, with art from art.rs (emulated games' from
+// retro_art.rs, the player's own files from own_art.rs) and what the player keeps per game from user_data.rs, including
+// the games they added by hand
 // (manual.rs). A scan runs at start and
 // again when Lamplit comes forward, so new installs show up.
 
@@ -11,6 +12,7 @@ mod game;
 mod manual;
 mod name_match;
 mod own_art;
+mod retro_art;
 mod user_data;
 
 pub use art::{Candidate, candidates as art_candidates};
@@ -151,7 +153,7 @@ fn find_games(app: &AppHandle) {
     let (mut games, found) =
         discover::discover_all(app.state::<UserData>().manual_games(), &previous, &emulators.settings());
     emulators.set_found(found);
-    if let Err(e) = art::open_folders_to_page(app) {
+    if let Err(e) = art::open_folders_to_page(app, &games) {
         log::warn!("art: the page can't load art: {e}");
     }
     log::info!("discovery done: {} games in {} ms", games.len(), started.elapsed().as_millis());

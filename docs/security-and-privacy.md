@@ -11,11 +11,13 @@ does to other apps, and everything it sends over the network. How to report a se
 Lamplit goes online for cover, background and logo art for your games. It does so only while
 **Settings > System > Find art online** is on. That setting is on until you switch it off, so the first scan after
 Lamplit's first start goes online. Switching it off also stops a search or download that is under way. Art that
-Steam already keeps on your PC (its library cache) is used without going online. While the setting is on:
+Steam already keeps on your PC (its library cache), and the thumbnails RetroArch has downloaded for its playlists,
+are used without going online. While the setting is on:
 
 | Host | What it receives |
 | --- | --- |
-| `store.steampowered.com` (store search) | The name of each game that isn't from Steam and has no art yet, and the country of your Windows region. A game outside any store is named after its folder. A name that matched nothing is asked about again after 7 days. In **Change art**, the game's name, or the words you type instead. |
+| `store.steampowered.com` (store search) | The name of each game that isn't from Steam or an emulator and has no art yet, and the country of your Windows region. A game outside any store is named after its folder. A name that matched nothing is asked about again after 7 days. In **Change art**, the game's name, or the words you type instead; this is the only way an emulated game's name reaches Steam. |
+| `thumbnails.libretro.com`, then `raw.githubusercontent.com` (libretro's thumbnail repositories) | For each game from an emulator that has no cover or background yet: its system as libretro names it ("Sony - PlayStation") and its name (the emulator's label, the file's name without its folder, or the label without its tags), as the path of a box art, in-game snap or title screen PNG, one request at a time over HTTPS. A file one host doesn't have is asked of the other; a file neither has is asked about again after 7 days. Nothing else is sent: no folder, no other part of a file's path, no account details. The files go to `art\libretro\` in the data folder. |
 | `api.steampowered.com` (`IStoreBrowseService/GetItems`) | The Steam app ids whose art is missing, or that Change art found, and the country of your Windows region. |
 | `shared.steamstatic.com` | Requests for the art files themselves. |
 | `store.steampowered.com` (`api/appdetails`) | The Steam app id used for a game's About page or trailer, with English requested. No game folders or account details are sent. |
