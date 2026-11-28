@@ -130,6 +130,14 @@ Done:
   page's content security policy lets no canvas read an image, and a CSS blur would cost every frame the row moves.
 - Fixes from the second review: paths on a server are dropped where configs are read; libretro's pass runs on its own
   thread and stops asking a host that answers 429.
+- Fixes from the later reviews and the proof on TOASTER: a game in a folder that also holds an emulator or a ROM
+  stays on the row, and an emulator unpacked a folder deeper doesn't; folder walks stop at 10,000 folders; Add an
+  emulator refuses a whole drive and doesn't offer one; the Arguments row says when a known emulator's own command
+  line starts the games; xemu lists only Xbox discs from its games folder (it sets that folder itself); names keep
+  one-word titles such as EarthBound; a long platform takes a line of its own in the game's menu; after Close game in
+  the dock, Lamplit comes forward instead of the desktop.
+- Left as they are (minor): Flycast lists arcade GD-ROM images as Dreamcast games, and Ryujinx's folder scan lists
+  every .nca file, where Ryujinx shows only program ones.
 - mGBA (its library through `stores/sqlite.rs`), melonDS (no game list: Add an emulator), Flycast, Azahar and Lime3DS,
   Vita3K, shadPS4. No emulator was left out.
 - Docs: architecture.md (folders, Emulators, data files, commands), CHANGELOG, ROADMAP.
@@ -140,9 +148,10 @@ Done:
   player's arguments win for a known emulator added by hand; RetroArch's folders and cores on a server aren't read.
 - **Behind Lamplit** (reproduced with 0.5.1 on TOASTER with PPSSPP in a window, 2026-11-28): the handover gave a
   game's window the screen at once only when it covered the screen. A smaller window waited 12 s (`SETTLE`) behind the
-  starting screen, which took the keyboard back from it at 5 s and after each Alt+Tab. Now, for a game outside any
-  store (added by hand, found, or an emulator's), any window of the game's that answers for half a second gets the
-  screen (`Handover::windowed`); a store's game keeps the wait for its splash.
+  starting screen, which took the keyboard back from it at 5 s and after each Alt+Tab. Now, for a game added by hand
+  or an emulator's, any window of the game's that answers for half a second gets the screen (`Handover::windowed`),
+  and one that doesn't answer in time still gets it after 12 s; a store's game and a PC game found outside any store
+  keep the wait for their splash.
 
 In progress:
 

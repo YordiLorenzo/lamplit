@@ -4,7 +4,7 @@
 // count. Any other window that stays may need the player (a launcher with a Play button, a sign-in, a licence
 // question), so the starting screen points at it, and the player decides. Once the game has run a while with only
 // windows of its own that don't cover the screen, the front one gets the screen: a launcher, or a game that runs in a
-// window. A game outside any store doesn't wait for that: see `Handover::windowed`.
+// window. A game added by hand or an emulated game doesn't wait for that: see `Handover::windowed`.
 
 use crate::win::window::Rect;
 use std::cmp::Reverse;
@@ -58,16 +58,17 @@ pub struct Handover {
     /// The window the starting screen offers to show.
     offered: Option<isize>,
     running_since: Option<Instant>,
-    /// Any window of the game's gets the screen once it is up, also one that doesn't cover the screen. For a game
-    /// outside any store: what Lamplit started is the game, so its window is the game in a window (an emulator, an old
-    /// game) or its own launcher, and the player wants it now. Kept behind the starting screen until SETTLE, an
-    /// emulator added by hand sat hidden for 12 s on 2026-11-28, and the starting screen took the keyboard back from
-    /// it, also after an Alt+Tab. A store's game covers the screen, and a small window of its own is mostly a splash.
+    /// Any window of the game's gets the screen once it is up, also one that doesn't cover the screen. For a game added
+    /// by hand or an emulated game: what Lamplit started is the game, so its window is the game in a window (an
+    /// emulator, an old game) or its own launcher, and the player wants it now. Kept behind the starting screen until
+    /// SETTLE, an emulator added by hand sat hidden for 12 s on 2026-11-28, and the starting screen took the keyboard
+    /// back from it, also after an Alt+Tab. A store's game, and a PC game found outside any store, covers the screen,
+    /// and a small window of its own is mostly a splash.
     windowed: bool,
 }
 
 impl Handover {
-    /// The handover of a launch; `windowed`: of a game outside any store (see `Handover::windowed`).
+    /// The handover of a launch; `windowed`: of a game added by hand or an emulated game (see `Handover::windowed`).
     pub fn new(windowed: bool) -> Self {
         Handover { windowed, ..Self::default() }
     }
@@ -210,7 +211,7 @@ mod tests {
     #[test]
     fn a_game_in_a_window_that_never_answers_in_time_still_gets_the_screen_after_a_while() {
         // Its thread busy loading: it doesn't answer Windows within 100 ms. The player is pointed at it, and it gets
-        // the screen when the game has run 12 s, as before a game outside any store got its window at once.
+        // the screen when the game has run 12 s, as before a game added by hand got its window at once.
         let (t0, mut h) = (Instant::now(), Handover::new(true));
         let found = run(&mut h, t0, (0.0, 14.0), |_| (vec![Seen { answers: false, ..seen(GAME, true, false) }], true));
         assert_eq!(found, [(5.0, Next::Hint { id: GAME, own: true }), (12.0, Next::HandOver(GAME))]);

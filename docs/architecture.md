@@ -349,10 +349,11 @@ each emulator's sources and the state of the work.
      and once it goes, the one before it again. While it offers one, the starting screen keeps the keyboard, so Enter
      and Escape reach Show it and Cancel. With none left, the line says the window has closed, and Cross goes back to
      a store app that may still need the player. Only the player gives such a window the screen. After the game has
-     run 12 seconds with only small windows of its own, the front one gets the screen. A game outside any store
-     doesn't wait for that: any window of the game's that answers Windows for half a second is up, also one that
-     doesn't cover the screen, since what Lamplit started is the game (an emulator or a game in a window) or its own
-     launcher.
+     run 12 seconds with only small windows of its own, the front one gets the screen. A game added by hand and an
+     emulated game don't wait for that: any window of the game's that answers Windows for half a second is up, also
+     one that doesn't cover the screen, since what Lamplit started is the game (an emulator or a game in a window) or
+     its own launcher. A window that doesn't answer in time still gets the screen after the 12 seconds. A game found
+     outside any store waits as a store's game does: it is mostly a PC game with a splash.
    - For a game outside any store, added by hand or found (Windows' game list may name an exe in Downloads, which then
      counts as its folder), the game's processes are the exe Lamplit started (for a script, the cmd.exe that runs it)
      and every process that came from it, wherever it runs from, leaving out Windows' own helpers (a shell, a console

@@ -205,6 +205,8 @@ export const state = {
      */
     emu: {
       exe: '',
+      /** the known emulator the exe is, whose own command line starts its games when no arguments are typed */
+      known: '',
       /** @type {import('./api.js').Folder | null} */
       exeAt: null,
       folder: '',

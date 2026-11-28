@@ -3,7 +3,7 @@
 // square brackets for the region, languages, revision, disc and dump ("Legend of Zelda, The - Ocarina of Time (USA)
 // (Rev 1) [!]"), and an article moved to the end of the title.
 
-use crate::stores::names::{clean_name, prettify};
+use crate::stores::names::clean_name;
 
 /// The title without its tags, with its article in front again: "The Legend of Zelda - Ocarina of Time".
 pub fn clean(name: &str) -> String {
@@ -14,7 +14,8 @@ pub fn clean(name: &str) -> String {
     if title.is_empty() {
         title = name.trim();
     }
-    let title = if title.contains(' ') { clean_name(title) } else { prettify(title) };
+    // Only underscores stand for spaces: a one-word title is often the game's own spelling ("EarthBound").
+    let title = clean_name(&title.replace('_', " "));
     article_in_front(&title)
 }
 
@@ -68,7 +69,6 @@ mod tests {
             ("Racer (USA) (Disc 1)", "Racer"),
             ("Boy and His Blob, A (USA)", "A Boy and His Blob"),
             ("240p Test Suite (PD) [v1.15]", "240p Test Suite"),
-            ("SuperMarioWorld", "Super Mario World"),
             ("super_mario_world", "super mario world"),
             ("Pokemon - Red Version (USA, Europe) (SGB Enhanced)", "Pokemon - Red Version"),
         ];
@@ -80,7 +80,9 @@ mod tests {
     #[test]
     fn leaves_titles_without_tags_as_they_are() {
         // The negative control: names with brackets or dashes that are part of the title.
-        for name in ["Final Fantasy X-2", "Ys I & II", "Mega Man X", "(Untitled)", "Theme Park"] {
+        for name in
+            ["Final Fantasy X-2", "Ys I & II", "Mega Man X", "(Untitled)", "Theme Park", "EarthBound", "DuckTales"]
+        {
             assert_eq!(clean(name), name, "{name}");
         }
         assert_ne!(clean("Racer (USA)"), "Racer (USA)");

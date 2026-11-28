@@ -177,8 +177,9 @@ pub fn set_on(settings: &mut Settings, key: &str, on: bool) {
 
 /// Adds an emulator by hand, or tells the player why it can't be.
 pub fn add(settings: &mut Settings, added: Added) -> Result<()> {
-    let exe_ok = added.exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) && added.exe.is_file();
-    if !on_a_drive(&added.exe) || !exe_ok {
+    // On a drive first: looking at a path on a server would sign in to it.
+    let exe_ok = |exe: &Path| exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) && exe.is_file();
+    if !on_a_drive(&added.exe) || !exe_ok(&added.exe) {
         return Err(Error::Player(format!("{} isn't an exe on this PC's drives.", added.exe.display())));
     }
     if !on_a_drive(&added.folder) || !added.folder.is_dir() {

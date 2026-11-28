@@ -130,11 +130,12 @@ function rows() {
   if (view === 'emu-exe') return folderRows(only(folder, 'drive', 'folder', 'exe'), 'No folders or exes here');
   if (view === 'emu-folder') {
     const inside = only(folder, 'drive', 'folder');
-    // At the drives there is no folder to use yet.
+    // At the drives there is no folder to use yet; a whole drive Rust refuses, since every scan would read it.
     if (folder.path === null) return folderRows(inside, 'No drives found');
+    if (folder.parent === null) return folderRows(inside, 'No folders here');
     return [{ kind: 'usefolder', label: 'Use this folder', path: folder.path }, ...(inside.entries.length ? folderRows(inside, '') : [])];
   }
-  if (view === 'emu-types') return emulatorTypeRows(emu.types, emu.checked, args.text);
+  if (view === 'emu-types') return emulatorTypeRows(emu.types, emu.checked, args.text, emu.known);
   /** @type {AddRow[]} */
   const list = [{ kind: 'browse', label: 'Browse drives and folders' }, { kind: 'emulator', label: 'Add an emulator' }, { heading: 'Programs on this PC' }];
   if (!programs) list.push({ kind: '', label: 'Looking for programs…' });
@@ -190,7 +191,7 @@ function press() {
   if (row.kind === 'browse') browse(null, 'browse');
   else if (row.kind === 'emulator') startEmulator();
   else if (row.kind === 'drive' || row.kind === 'folder') browse(row.path);
-  else if (row.kind === 'exe' && a.view === 'emu-exe') chooseExe(row.path);
+  else if (row.kind === 'exe' && a.view === 'emu-exe') chooseExe(row.path, row.emulator ?? '');
   else if (row.kind === 'exe' || row.kind === 'script' || row.kind === 'program') name(row.path, row.title);
   else if (row.kind === 'usefolder') chooseFolder(row.path);
   else if (row.kind === 'type') checkType(row.id);
@@ -215,19 +216,19 @@ function name(exe, suggested) {
 
 /** Its first step: the emulator's exe, from the drives. */
 function startEmulator() {
-  state.add.emu = { exe: '', exeAt: null, folder: '', folderAt: null, types: null, checked: [] };
+  state.add.emu = { exe: '', known: '', exeAt: null, folder: '', folderAt: null, types: null, checked: [] };
   setText(args, '');
   browse(null, 'emu-exe');
 }
 
 /**
  * The emulator's exe is chosen: on to its folder of games, from the drives. Arguments typed for another exe go.
- * @param {string} exe
+ * @param {string} exe @param {string} known  the emulator Lamplit knows it as, if it does
  */
-function chooseExe(exe) {
+function chooseExe(exe, known) {
   const { emu, folder } = state.add;
   if (exe !== emu.exe) setText(args, '');
-  Object.assign(emu, { exe, exeAt: folder });
+  Object.assign(emu, { exe, known, exeAt: folder });
   browse(null, 'emu-folder', null);
 }
 

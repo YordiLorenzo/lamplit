@@ -135,6 +135,7 @@ const tauri = /** @type {any} */ (window).__TAURI__;
  * @property {string} path
  * @property {'drive' | 'folder' | 'exe' | 'script' | 'picture' | 'video'} kind  a script is a .bat or .cmd file
  * @property {string | null} title  for an exe or a script, the name its game would get
+ * @property {string} [emulator]  for the exe of an emulator Lamplit knows, its name
  */
 
 /**

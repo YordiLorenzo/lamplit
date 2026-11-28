@@ -2717,8 +2717,8 @@ const emulated = (changes = {}) => like(ipc('emulated'), changes);
   check('○ at the drives goes back to the exe, in its folder', a.title === "Choose the emulator's exe" && a.path === 'D:\\Emulators\\My Emu' && a.focus === 'myemu.exe', JSON.stringify(a));
   await keys('Enter', 'ArrowDown', 'Enter');
   a = await add();
-  check('each folder starts with Use this folder, then its folders, no exes', JSON.stringify(a.rows) === '["Use this folder","Emulators","ROMs"]' && a.focus === 'Use this folder' && a.hint === '✕Choose○Back', JSON.stringify(a));
-  await keys('ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowDown', 'Enter');
+  check("a drive's root lists its folders, no exes, and no Use this folder: Rust refuses a whole drive", JSON.stringify(a.rows) === '["Emulators","ROMs"]' && a.focus === 'Emulators' && a.hint === '✕Open○Back', JSON.stringify(a));
+  await keys('ArrowDown', 'ArrowRight', 'ArrowDown', 'Enter');
   a = await add();
   check('→ opens a folder too; in it, focus is on Use this folder', a.path === 'D:\\ROMs\\PS2' && JSON.stringify(a.rows) === '["Use this folder","Saves"]' && a.focus === 'Use this folder', JSON.stringify(a));
   await settled(page);
@@ -2813,7 +2813,7 @@ const emulated = (changes = {}) => like(ipc('emulated'), changes);
     window.__settings = { library_programs: [], library_browse: ({ path }) => folders[path ?? ''], emulators_extensions: () => types };
   }, [folders, types]);
   // Add a game, Add an emulator, D:, Emulators, My Emu, myemu.exe; then D:, ROMs, Use this folder.
-  for (const key of ['Enter', 'ArrowDown', 'Enter', 'ArrowDown', 'Enter', 'Enter', 'Enter', 'ArrowDown', 'Enter', 'ArrowDown', 'Enter', 'ArrowDown', 'ArrowDown', 'Enter', 'Enter']) {
+  for (const key of ['Enter', 'ArrowDown', 'Enter', 'ArrowDown', 'Enter', 'Enter', 'Enter', 'ArrowDown', 'Enter', 'ArrowDown', 'Enter', 'ArrowDown', 'Enter', 'Enter']) {
     await empty.keyboard.press(key);
     await idle(empty);
   }

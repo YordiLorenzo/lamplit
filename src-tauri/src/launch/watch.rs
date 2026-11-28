@@ -49,6 +49,9 @@ pub struct Watch {
     launched: Option<(String, Arc<Mutex<Lineage>>)>,
     /// When this launch opened the game. What the player asked of the game before then was about an earlier session.
     pub opened: Instant,
+    /// A game added by hand or an emulator's: any window of the game's gets the screen once it is up (see
+    /// `Handover::windowed`). A game found outside any store is mostly a PC game with a splash, and waits as a store's.
+    windowed: bool,
 }
 
 impl Watch {
@@ -61,7 +64,8 @@ impl Watch {
             }
             _ => None,
         };
-        Watch { dirs, names: g.exe_names.clone(), launched, opened: Instant::now() }
+        let windowed = launched.is_some() && (g.manual || g.emulator.is_some());
+        Watch { dirs, names: g.exe_names.clone(), launched, opened: Instant::now(), windowed }
     }
 
     /// The watcher's look at `procs`, the newest list of processes: the game's processes among them. Only these looks
@@ -138,10 +142,9 @@ impl Watch {
         })
     }
 
-    /// Lamplit started the game's exe (a game outside any store): a window of the game's gets the screen once it is
-    /// up, also in a window (see `Handover::windowed`).
+    /// A window of the game's gets the screen once it is up, also in a window (see `Handover::windowed`).
     fn windowed(&self) -> bool {
-        self.launched.is_some()
+        self.windowed
     }
 }
 
@@ -749,6 +752,15 @@ mod tests {
         assert!(watch.track(&game).is_empty(), "nothing else leads to it");
         watch.seed(launcher);
         assert_eq!(watch.track(&game), HashSet::from([2]));
+    }
+
+    #[test]
+    fn only_games_added_by_hand_and_emulated_games_get_their_window_at_once() {
+        let found =
+            Game::new("pc:x".into(), "X".into(), None, r"D:\Games\X".into(), Launch::Exe(r"D:\Games\X\x.exe".into()));
+        assert!(!Watch::of(&found).windowed(), "a splash of a PC game found outside any store would get the screen");
+        assert!(Watch::of(&Game { manual: true, ..found.clone() }).windowed());
+        assert!(!example().windowed(), "a store's game waits for its window over the screen");
     }
 
     #[test]

@@ -9,7 +9,7 @@ import { icon } from './state.js';
  * 'picture', 'video', and Add an emulator's; '' for none), `path` the file or folder, `title` the name a game from it
  * would get. A row of a checklist has the `id` of what it checks and is `on` or not, with its own `icon`.
  * @typedef {{ heading?: string, kind?: string, label?: string, value?: string, path?: string, title?: string, id?: string,
- *   on?: boolean, icon?: import('./icons.js').IconId }} Row
+ *   on?: boolean, icon?: import('./icons.js').IconId, emulator?: string }} Row
  */
 
 /** Icons in front of a row, by its kind. */
@@ -23,7 +23,7 @@ const ICONS = {
  * @param {import('./api.js').Folder} folder @param {string} empty @returns {Row[]}
  */
 export function folderRows(folder, empty) {
-  const entries = folder.entries.map((e) => ({ kind: e.kind, label: e.name, path: e.path, title: e.title ?? '' }));
+  const entries = folder.entries.map((e) => ({ kind: e.kind, label: e.name, path: e.path, title: e.title ?? '', emulator: e.emulator ?? '' }));
   return entries.length ? entries : [{ kind: '', label: empty }];
 }
 

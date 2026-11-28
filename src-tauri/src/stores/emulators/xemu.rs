@@ -66,13 +66,27 @@ fn games_with(install: &Install, appdata: Option<&Path>) -> Result<Vec<Rom>> {
         let table = section.iter().try_fold(&table, |t, s| t.get(*s)?.as_table())?;
         resolve(install.dir(), table.get(key)?.as_str()?)
     };
-    let mut paths: Vec<PathBuf> =
-        setting(&["general"], "games_dir").map(|d| files_in(&[d], true, FILES)).unwrap_or_default();
+    // games_dir is where xemu's file dialog starts, which xemu sets to the folder of the first disc opened: Downloads,
+    // say. So only Xbox discs there count, not every ISO.
+    let mut paths: Vec<PathBuf> = setting(&["general"], "games_dir")
+        .map(|d| files_in(&[d], true, FILES).into_iter().filter(|p| is_xbox_disc(p)).collect())
+        .unwrap_or_default();
     let disc = setting(&["sys", "files"], "dvd_path").filter(|d| platform(d).is_some() && d.is_file());
     if let Some(disc) = disc.filter(|d| !paths.iter().any(|p| folder_key(p) == folder_key(d))) {
         paths.push(disc);
     }
     Ok(paths.into_iter().map(rom).collect())
+}
+
+/// An Xbox disc image (XISO): "MICROSOFT*XBOX*MEDIA" at 0x10000, where xemu's XDVDFS reader looks
+/// (https://xboxdevwiki.net/XDVDFS).
+fn is_xbox_disc(path: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    const MAGIC: &[u8] = b"MICROSOFT*XBOX*MEDIA";
+    let mut head = [0u8; MAGIC.len()];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.seek(SeekFrom::Start(0x10000)).and_then(|_| f.read_exact(&mut head)))
+        .is_ok_and(|()| head == MAGIC)
 }
 
 fn rom(path: PathBuf) -> Rom {
@@ -87,6 +101,15 @@ mod tests {
 
     fn install(dir: &Path) -> Install {
         Install { profile: &PROFILE, exe: put(&dir.join("xemu.exe"), "MZ") }
+    }
+
+    /// An Xbox disc image, as far as Lamplit reads one.
+    fn xiso(path: &Path) -> PathBuf {
+        let mut bytes = vec![0u8; 0x10000];
+        bytes.extend_from_slice(b"MICROSOFT*XBOX*MEDIA");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+        path.to_path_buf()
     }
 
     fn config(games_dir: &Path, dvd: &Path) -> String {
@@ -104,10 +127,11 @@ mod tests {
         let root = scratch("xemu");
         let xemu = install(&root.join("xemu-win-x86_64-release"));
         let games = root.join("Xbox Games");
-        let halo = put(&games.join("Halo (USA).iso"), "x");
-        let deep = put(&games.join(r"Racing\Racer (Europe).XISO"), "x");
-        // The negative controls: a file of another type, and the bootrom, which isn't a game.
+        let halo = xiso(&games.join("Halo (USA).iso"));
+        let deep = xiso(&games.join(r"Racing\Racer (Europe).XISO"));
+        // The negative controls: a file of another type, and an ISO that isn't an Xbox disc (an installer).
         put(&games.join("notes.txt"), "x");
+        put(&games.join("Windows 11.iso"), "x");
         put(&xemu.dir().join("xemu.toml"), &config(&games, &halo));
         put(&root.join(r"AppData\xemu\xemu\xemu.toml"), &config(&root.join("elsewhere"), &root.join("x.iso")));
         let roms = games_with(&xemu, Some(&root.join("AppData"))).unwrap();
@@ -128,7 +152,7 @@ mod tests {
         let appdata = root.join("AppData");
         assert!(games_with(&xemu, Some(&appdata)).unwrap().is_empty(), "no xemu.toml anywhere: no games");
         let games = root.join(r"D\Xbox");
-        let in_folder = put(&games.join("Fighter.iso"), "x");
+        let in_folder = xiso(&games.join("Fighter.iso"));
         let in_drive = put(&root.join(r"Elsewhere\Racer.iso"), "x");
         put(&appdata.join(r"xemu\xemu\xemu.toml"), &config(&games, &in_drive));
         let roms = games_with(&xemu, Some(&appdata)).unwrap();

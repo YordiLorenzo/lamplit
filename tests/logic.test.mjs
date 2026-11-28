@@ -687,6 +687,10 @@ describe('Emulators', () => {
     test("the arguments Lamplit starts, as Rust fills them in (args.rs fill)", () => {
       assert.equal(argsLine(''), '"{rom}"');
       assert.equal(argsLine('   '), '"{rom}"');
+      // An emulator Lamplit knows starts with its own command line when none is typed; one typed still wins.
+      assert.equal(argsLine('', 'mGBA'), "mGBA's own");
+      assert.equal(argsLine('-f {rom}', 'mGBA'), '-f "{rom}"');
+      assert.equal(emulatorTypeRows([{ extension: 'gba', files: 1 }], ['gba'], '', 'mGBA').find((r) => r.kind === 'args')?.value, "mGBA's own");
       assert.equal(argsLine('--fullscreen'), '--fullscreen "{rom}"');
       assert.equal(argsLine(' -f {rom} '), '-f "{rom}"');
       // A {rom} the player quoted is not quoted twice.

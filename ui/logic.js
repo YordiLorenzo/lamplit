@@ -526,14 +526,16 @@ export function argsAfter({ text, caps }, key, max) {
 
 /**
  * The arguments Lamplit starts an emulator added by hand with, {rom} standing for the game's file, as Rust fills them
- * in (args.rs fill): the file alone when none are typed, the file last when they have no {rom}, and every {rom} as
- * one quoted argument, also one the player put in quotes.
+ * in (args.rs fill): the file alone when none are typed (an emulator Lamplit knows, `known`, its own command line,
+ * custom.rs games), the file last when they have no {rom}, and every {rom} as one quoted argument, also one the player
+ * put in quotes.
  * @param {string} args  as typed
+ * @param {string} [known]
  */
-export function argsLine(args) {
+export function argsLine(args, known = '') {
   const quoted = `"${ROM}"`;
   const t = args.trim();
-  if (!t) return quoted;
+  if (!t) return known ? `${known}'s own` : quoted;
   if (!t.includes(ROM)) return `${t} ${quoted}`;
   return t.replaceAll(quoted, ROM).replaceAll(ROM, quoted);
 }
@@ -548,9 +550,10 @@ const gamesText = (n) => (n === 1 ? '1 game' : `${n} games`);
  * @param {import('./api.js').Extension[] | null} types  null while Lamplit reads the folder
  * @param {string[]} checked  the types to list
  * @param {string} args  as typed
+ * @param {string} [known]  the emulator Lamplit knows the exe as
  * @returns {import('./folders.js').Row[]}
  */
-export function emulatorTypeRows(types, checked, args) {
+export function emulatorTypeRows(types, checked, args, known = '') {
   if (!types) return [{ kind: '', label: 'Reading the folder…' }];
   if (!types.length) return [{ kind: '', label: 'No files here that may be games' }];
   return [
@@ -559,7 +562,7 @@ export function emulatorTypeRows(types, checked, args) {
       const icon = /** @type {import('./icons.js').IconId} */ (on ? 'i-checkbox-on' : 'i-checkbox');
       return { kind: 'type', id: extension, label: `.${extension} · ${files === 1 ? '1 file' : `${files} files`}`, on, icon };
     }),
-    { kind: 'args', label: 'Arguments', value: argsLine(args) },
+    { kind: 'args', label: 'Arguments', value: argsLine(args, known) },
     { kind: 'emuadd', label: 'Add emulator' },
   ];
 }

@@ -139,6 +139,7 @@ fn rom(path: PathBuf, known: &Known, meta: Option<Meta>) -> Rom {
 /// can't take the scan for ever.
 fn scan(dirs: &[PathBuf]) -> Vec<PathBuf> {
     const MAX_FILES: usize = 20_000;
+    const MAX_FOLDERS: usize = 10_000;
     const MAX_DEPTH: usize = 8;
     let mut out = Vec::new();
     let mut stack: Vec<(PathBuf, usize)> = dirs.iter().filter(|d| on_a_drive(d)).map(|d| (d.clone(), 0)).collect();
@@ -146,6 +147,10 @@ fn scan(dirs: &[PathBuf]) -> Vec<PathBuf> {
     while let Some((dir, depth)) = stack.pop() {
         if !seen.insert(folder_key(&dir)) {
             continue;
+        }
+        if seen.len() > MAX_FOLDERS {
+            log::warn!("discovery cemu: more than {MAX_FOLDERS} folders in its game paths; the rest is left out");
+            break;
         }
         let Ok(listing) = std::fs::read_dir(&dir) else { continue };
         let title_folder = is_title_folder(&dir);
