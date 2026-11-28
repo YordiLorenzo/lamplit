@@ -4,7 +4,16 @@ import { describe, test } from 'node:test';
 import {
   MIRROR_MS,
   PAD_KEEPS_MS,
+  BOXED_RATIO,
+  ROM,
+  SECTIONS,
+  boxLook,
   STORE_ORDER,
+  argsAfter,
+  argsLine,
+  emulatorTypeRows,
+  pillText,
+  sourceOf,
   batteryText,
   buttonFace,
   captureStep,
@@ -48,6 +57,7 @@ import {
   visibleSections,
   words,
 } from '../ui/logic.js';
+import { ICONS } from '../ui/icons.js';
 import { pageValues } from './contract.mjs';
 import { ipc, known, like, values } from './fixtures.mjs';
 
@@ -252,6 +262,43 @@ describe('metaParts', () => {
   test('a game Lamplit never saw run, outside any store', () => {
     assert.deepEqual(metaParts(game('a', 'A', { last_played: 0, play_minutes: 0 }), null, now), ['Not from a store', 'Not played yet']);
   });
+  test('an emulated game: its platform and emulator in the store\'s place', () => {
+    const racer = like(ipc('emulated'), { last_played: now - 86400, play_minutes: 180 });
+    assert.equal(metaParts(racer, null, now).join(' · '), 'PlayStation 2 · PCSX2 · Played yesterday · 3 h');
+    // Whatever stands in for a store, the emulator says where the game comes from.
+    assert.equal(metaParts(racer, 'Added by hand', now)[0], 'PlayStation 2 · PCSX2');
+    const unknown = like(ipc('emulated'), { emulator: { key: 'user-1a2b3c4d', name: 'My Emu', platform: null } });
+    assert.deepEqual(metaParts(unknown, null, now), ['My Emu', 'Not played yet']);
+  });
+});
+
+describe('box art of emulated games', () => {
+  /** A picture `width` wide of `rows`, each [r, g, b, a] across. */
+  const picture = (width, ...rows) => rows.flatMap((colour) => Array.from({ length: width }, () => colour).flat());
+  const red = [255, 0, 0, 255];
+  const blue = [0, 0, 255, 255];
+  test('a wide box shows whole, over a fill from its top and bottom edges, darkened', () => {
+    assert.deepEqual(boxLook(picture(2, red, blue), 2, 2, 1.4), { boxed: true, fill: 'linear-gradient(rgb(115 0 0), rgb(0 0 115))' });
+  });
+  test("square boxes too; NES and Mega Drive boxes, near a cover's shape, fill it as any art does", () => {
+    assert.ok(boxLook(picture(2, red, blue), 2, 2, 1).boxed);
+    assert.ok(boxLook(picture(2, red, blue), 2, 2, BOXED_RATIO).boxed);
+    assert.deepEqual(boxLook(picture(2, red, blue), 2, 2, 0.7), { boxed: false, fill: '' });
+    assert.ok(!boxLook(picture(2, red, blue), 2, 2, 2 / 3).boxed);
+  });
+  test("see-through pixels count for nothing, and an edge all see-through takes the cover's own colour", () => {
+    const clear = [255, 255, 255, 0];
+    assert.equal(boxLook([...clear, ...red, ...clear, ...clear], 2, 2, 1.4).fill, 'linear-gradient(rgb(115 0 0), rgb(13 12 17))');
+  });
+});
+
+describe('the home screen\'s pill', () => {
+  test('the store, else the platform an emulator plays the game on, else the emulator, else PC', () => {
+    assert.equal(pillText(game('a', 'A', { store: 'steam' })), 'steam');
+    assert.equal(pillText(ipc('emulated')), 'PlayStation 2');
+    assert.equal(pillText(like(ipc('emulated'), { emulator: { key: 'retroarch', name: 'RetroArch', platform: null } })), 'RetroArch');
+    assert.equal(pillText(game('a', 'A', { store: null })), 'pc');
+  });
 });
 
 describe('lightOf', () => {
@@ -384,7 +431,15 @@ describe('finding a game', () => {
     assert.deepEqual(storeChoices(library, 'xbox'), [null, 'steam', 'epic', 'rockstar', 'xbox', 'pc']);
   });
   test('every store the page knows has its place in the choices', () => {
-    assert.deepEqual([...STORE_ORDER].sort(), [...pageValues('StoreKey'), 'pc'].sort());
+    assert.deepEqual([...STORE_ORDER].sort(), [...pageValues('StoreKey'), 'emulators', 'pc'].sort());
+  });
+  test('emulated games have their own choice, Emulators, before PC; they are not PC games', () => {
+    const racer = ipc('emulated');
+    assert.equal(sourceOf(racer), 'emulators');
+    assert.deepEqual(storeChoices([...library, racer], null), [null, 'steam', 'epic', 'rockstar', 'emulators', 'pc']);
+    assert.deepEqual(storeChoices(library, null).includes('emulators'), false);
+    assert.deepEqual(rowOf([...library, racer], { ...all, store: 'emulators' }).map((g) => g.name), ['Racer']);
+    assert.ok(!rowOf([...library, racer], { ...all, store: 'pc' }).some((g) => g.name === 'Racer'));
   });
 
   test('typing: letters add on, delete takes the last one off', () => {
@@ -560,6 +615,112 @@ describe('Settings sections', () => {
     const summary = (h) => sectionSummary('headset', settingsState({ accessories: { headset: h, controllers: [] } }));
     assert.deepEqual(summary(headset({ battery: 10 })), ['On · 10%', 'warn']);
     assert.deepEqual(summary(headset({ battery: 10, charge: known('charge', 'charging') })), ['On · 10% · charging', 'good']);
+  });
+});
+
+describe('Emulators', () => {
+  const emulators = ipc('emulators');
+  const [retroarch] = emulators.found;
+  const [mine] = emulators.added;
+  const withEmulators = (e) => settingsState({ emulators: e });
+  const shown = (rows) => rows.map((r) => r.heading ? `# ${r.heading}` : [r.kind ?? '', r.label, r.value, r.note ?? ''].join('|'));
+  test('a section after Stores, with an icon of its own', () => {
+    const keys = SECTIONS.map((x) => x.key);
+    assert.equal(keys.indexOf('emulators'), keys.indexOf('stores') + 1);
+    const icon = SECTIONS.find((x) => x.key === 'emulators').icon;
+    assert.ok(icon in ICONS && !SECTIONS.some((x) => x.key !== 'emulators' && x.icon === icon), icon);
+  });
+  test('the summary counts the emulators and the games they put in the library', () => {
+    assert.deepEqual(sectionSummary('emulators', withEmulators(null)), ['…']);
+    assert.deepEqual(sectionSummary('emulators', withEmulators({ found: [], added: [] })), ['None found']);
+    assert.deepEqual(sectionSummary('emulators', withEmulators(emulators)), ['2 emulators · 15 games']);
+    // An emulator switched off has no games in the library.
+    const off = { ...emulators, found: [{ ...retroarch, on: false }] };
+    assert.deepEqual(sectionSummary('emulators', withEmulators(off)), ['2 emulators · 3 games']);
+    assert.deepEqual(sectionSummary('emulators', withEmulators({ found: [], added: [{ ...mine, games: 1 }] })), ['1 emulator · 1 game']);
+  });
+  test('found ones switch, each with its games; one added by hand is held to remove, with its folder', () => {
+    const rows = sectionRows('emulators', withEmulators(emulators));
+    assert.deepEqual(shown(rows), [
+      '# Found on this PC',
+      'emulator|RetroArch|On|12 games',
+      '# Added by hand',
+      'emuremove|My Emu|3 games|D:\\ROMs\\N64',
+      'addemulator|Add an emulator||',
+    ]);
+    const remove = rows.find((r) => r.kind === 'emuremove');
+    assert.deepEqual([remove.id, remove.hold, remove.icon], [mine.id, 'Hold to remove', 'i-remove']);
+    assert.equal(rows.find((r) => r.kind === 'emulator').id, retroarch.key);
+    // A switch is pressed once: only removing is held.
+    assert.equal(rows.find((r) => r.kind === 'emulator').hold, undefined);
+    assert.equal(shown(sectionRows('emulators', withEmulators({ ...emulators, found: [{ ...retroarch, on: false }] })))[1], 'emulator|RetroArch|Off|12 games');
+  });
+  test('with nothing found or added, one line says so, and Add an emulator follows', () => {
+    assert.deepEqual(shown(sectionRows('emulators', withEmulators({ found: [], added: [] }))), ['|No emulators found||', 'addemulator|Add an emulator||']);
+    assert.deepEqual(shown(sectionRows('emulators', withEmulators(null))), ['|Looking for emulators…||', 'addemulator|Add an emulator||']);
+    // Found ones only: Add an emulator stands under its own heading, not among them.
+    assert.deepEqual(shown(sectionRows('emulators', withEmulators({ ...emulators, added: [] }))).slice(-2), ['# Added by hand', 'addemulator|Add an emulator||']);
+  });
+
+  describe('Add an emulator', () => {
+    const types = [{ extension: 'iso', files: 412 }, { extension: 'chd', files: 1 }];
+    const rows = (checked, args = '') => emulatorTypeRows(types, checked, args);
+    test('each type of file with how many there are, checked or not, then the arguments and Add', () => {
+      const list = rows(['iso']);
+      assert.deepEqual(list.map((r) => r.heading ? `# ${r.heading}` : `${r.kind}|${r.label}|${r.value ?? ''}`), [
+        'type|.iso · 412 files|',
+        'type|.chd · 1 file|',
+        '# Starts with',
+        'args|Arguments|"{rom}"',
+        'emuadd|Add emulator|',
+      ]);
+      assert.deepEqual(list.filter((r) => r.kind === 'type').map((r) => [r.id, r.on, r.icon]), [['iso', true, 'i-checkbox-on'], ['chd', false, 'i-checkbox']]);
+      assert.ok(['i-checkbox', 'i-checkbox-on', 'i-args'].every((id) => id in ICONS));
+      assert.equal(rows(['iso'], '-f {rom}').find((r) => r.kind === 'args').value, '-f "{rom}"');
+    });
+    test('while the folder is read, or with no files that may be games, only a line', () => {
+      for (const list of [emulatorTypeRows(null, [], ''), emulatorTypeRows([], [], '')]) {
+        assert.equal(list.length, 1);
+        assert.ok(!list[0].kind, JSON.stringify(list));
+      }
+      assert.notEqual(emulatorTypeRows(null, [], '')[0].label, emulatorTypeRows([], [], '')[0].label);
+    });
+    test("the arguments Lamplit starts, as Rust fills them in (args.rs fill)", () => {
+      assert.equal(argsLine(''), '"{rom}"');
+      assert.equal(argsLine('   '), '"{rom}"');
+      assert.equal(argsLine('--fullscreen'), '--fullscreen "{rom}"');
+      assert.equal(argsLine(' -f {rom} '), '-f "{rom}"');
+      // A {rom} the player quoted is not quoted twice.
+      assert.equal(argsLine('-f "{rom}"'), '-f "{rom}"');
+      assert.equal(argsLine('{rom} -L "{rom}"'), '"{rom}" -L "{rom}"');
+      assert.notEqual(argsLine('-f'), '-f');
+    });
+
+    /** Types `keys` from nothing on the arguments keyboard. */
+    const type = (keys, max = 160, from = { text: '', caps: false }) => keys.reduce((n, k) => argsAfter(n, k, max), from);
+    test('lower case, with Shift for one capital', () => {
+      assert.equal(type([...'fs']).text, 'fs');
+      assert.deepEqual(type(['shift', 'l', 'x']), { text: 'Lx', caps: false });
+      // Signs and digits leave Shift waiting for the letter.
+      assert.deepEqual(type(['shift', '-', 'l']), { text: '-L', caps: false });
+    });
+    test('{rom} goes in whole, and Delete takes it out whole', () => {
+      assert.equal(type(['-', 'f', 'space', 'rom']).text, `-f ${ROM}`);
+      assert.equal(type(['-', 'f', 'space', 'rom', 'delete']).text, '-f ');
+      assert.equal(type(['-', 'f', 'delete']).text, '-');
+      // Only a whole {rom} at the end goes at once.
+      assert.equal(type([...'{ro', 'delete']).text, '{r');
+    });
+    test('the signs a command line needs go in as they are; a space only between words; Clear empties it', () => {
+      assert.equal(type([...'-/\\:.="_']).text, '-/\\:.="_');
+      assert.equal(type(['space', 'a', 'space', 'space', 'b']).text, 'a b');
+      assert.deepEqual(type([...'abc', 'shift', 'clear']), { text: '', caps: false });
+    });
+    test('it stops at its length, also for a {rom} that would not fit', () => {
+      assert.equal(type([...'abcd', 'rom'], 8).text, 'abcd');
+      assert.equal(type([...'abc', 'rom'], 8).text, 'abc{rom}');
+      assert.equal(type([...'abcdefgh', 'x'], 8).text, 'abcdefgh');
+    });
   });
 });
 
