@@ -123,6 +123,13 @@ Done:
 - Cemu, Ryujinx and Ryubing, RPCS3, Xenia Canary, xemu: their sources are in each file's top comment.
 - Dolphin, PCSX2, DuckStation, PPSSPP, with `ini.rs` (the INI reader and the `[GameList]` scan PCSX2 and DuckStation
   share). Documents is Windows' known folder, which OneDrive may have moved.
+- The page: Settings > Emulators (found ones with their counts and switches, ones added by hand with a held Remove),
+  Add an emulator (exe, folder, a checklist of file types, an arguments line typed with a `{rom}` key), the
+  platform on the home screen's pill and in the menu line, an Emulators choice in Find. A box wider than 0.8:1 shows
+  whole on its cover, over a fill made from its own top and bottom colours: a gradient rather than a blur, since the
+  page's content security policy lets no canvas read an image, and a CSS blur would cost every frame the row moves.
+- Fixes from the second review: paths on a server are dropped where configs are read; libretro's pass runs on its own
+  thread and stops asking a host that answers 429.
 - mGBA (its library through `stores/sqlite.rs`), melonDS (no game list: Add an emulator), Flycast, Azahar and Lime3DS,
   Vita3K, shadPS4. No emulator was left out.
 - Docs: architecture.md (folders, Emulators, data files, commands), CHANGELOG, ROADMAP.
@@ -137,12 +144,13 @@ Done:
   store (added by hand, found, or an emulator's), any window of the game's that answers for half a second gets the
   screen (`Handover::windowed`); a store's game keeps the wait for its splash.
 
-In progress (one lane each, in its own worktree):
+In progress:
 
-- Settings > Emulators and Add an emulator, the game's menu line, Find, with page tests.
+- Proof on TOASTER.
+
 
 Left:
 
-- README (the emulator list once the lanes land).
 - Proof on TOASTER: test emulators in `D:\Emulators` (portable RetroArch with the 240p Test Suite for NES and Game
-  Boy, mGBA), screenshots, one video.
+  Boy, mGBA added by hand), screenshots, one video. The 240p Test Suite has no libretro art, so its covers come
+  from RetroArch's thumbnails folder, made from the games' own screens.
