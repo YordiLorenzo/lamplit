@@ -104,6 +104,11 @@ Each row is filled in from the cited source when that emulator's part lands. "St
 Done:
 
 - This file.
+- **Behind Lamplit** (reproduced with 0.5.1 on TOASTER with PPSSPP in a window, 2026-11-28): the handover gave a
+  game's window the screen at once only when it covered the screen. A smaller window waited 12 s (`SETTLE`) behind the
+  starting screen, which took the keyboard back from it at 5 s and after each Alt+Tab. Now, for a game outside any
+  store (added by hand, found, or an emulator's), any window of the game's that answers for half a second gets the
+  screen (`Handover::windowed`); a store's game keeps the wait for its splash.
 
 In progress:
 
@@ -111,8 +116,6 @@ In progress:
 
 Left:
 
-- The "behind Lamplit" bug: reproduce with 0.5.1 on TOASTER, fix at the source for every game added by hand, a test
-  that fails without the fix.
 - Installs (`installs.rs`), names, discs, arguments.
 - The other emulators, in groups.
 - Art from RetroArch's thumbnails and libretro's server.

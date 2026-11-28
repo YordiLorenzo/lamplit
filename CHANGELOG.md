@@ -21,6 +21,11 @@ Every release of Lamplit, newest first. The format follows
   Sound > Trailers**, its first minute on a loop. It doesn't need **Find art online**. It plays in a format WebView2
   plays, such as H.264, VP9 or AV1.
 
+### Fixed
+
+- A game you added that opens in a window, such as an emulator, comes up in front of Lamplit as soon as its window
+  is up. It stayed behind Lamplit's starting screen for 12 seconds before, and Alt+Tab didn't bring it forward.
+
 ## 0.5.1 - 2026-11-17
 
 ### Highlights

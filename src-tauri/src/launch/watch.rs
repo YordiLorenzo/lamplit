@@ -134,6 +134,12 @@ impl Watch {
             self.dirs.iter().any(|d| exe.starts_with(d))
         })
     }
+
+    /// Lamplit started the game's exe (a game outside any store): a window of the game's gets the screen once it is
+    /// up, also in a window (see `Handover::windowed`).
+    fn windowed(&self) -> bool {
+        self.launched.is_some()
+    }
 }
 
 /// For a game outside any store: the processes of its lineage among `procs`, `lineage`, other than the helpers of
@@ -265,7 +271,7 @@ pub fn watch_game(app: &AppHandle, generation: u64, game: &Game, before: &HashSe
     let opened = watch.opened;
     let mut hinted = false;
     let mut reminded = false;
-    let mut looking = Looking { app, generation, id, name, before, handover: Handover::default() };
+    let mut looking = Looking { app, generation, id, name, before, handover: Handover::new(watch.windowed()) };
     loop {
         std::thread::sleep(if screen.handed { Duration::from_secs(1) } else { LOOK_EVERY });
         if tracker.waiting() {
@@ -334,7 +340,7 @@ pub fn watch_game(app: &AppHandle, generation: u64, game: &Game, before: &HashSe
                 launcher.waiting_again(generation);
                 events::emit(app, Event::Play(Play::Starting { id }));
                 hold(app, generation);
-                looking.handover = Handover::default();
+                looking.handover = Handover::new(watch.windowed());
             }
             Step::Ended => return ended(app, generation, game),
             Step::TimedOut => {
@@ -512,7 +518,7 @@ fn seen_windows(before: &HashSet<isize>, procs: &[Proc], pids: &HashSet<u32>, wa
                 own: game || procs.iter().any(|p| p.pid == pid && watch.runs_from(p)),
                 covers,
                 // Only the game's window gets the screen, so only its window is asked.
-                answers: game && covers && window::responds(w, ANSWER_WITHIN),
+                answers: game && (covers || watch.windowed()) && window::responds(w, ANSWER_WITHIN),
             });
         }
         ControlFlow::Continue(())
