@@ -96,11 +96,11 @@ Each row is filled in from the cited source when that emulator's part lands. "St
 | PCSX2 | PlayStation 2 | | | | left |
 | DuckStation | PlayStation | | | | left |
 | PPSSPP | PSP | | | | left |
-| Cemu | Wii U | | | | left |
-| Ryujinx, Ryubing | Switch | | | | left |
-| RPCS3 | PlayStation 3 | | | | left |
-| Xenia Canary | Xbox 360 | | | | left |
-| xemu | Xbox | | | | left |
+| Cemu | Wii U | `%APPDATA%\Cemu\settings.xml` / `portable\settings.xml` beside the exe (before 2.0-89: `settings.xml` beside it) | `content` > `GamePaths` > `Entry` and the folders in them: .wud .wux .iso .wua .wuhb, `title.tmd`, title folders; installed titles in `mlc01\usr\title`; names from `title_list_cache.xml`, else `meta\meta.xml`; updates and DLC left out | `Cemu.exe -f -g "<game>"` | done |
+| Ryujinx, Ryubing | Switch | `%APPDATA%\Ryujinx\Config.json` / `Config.json` beside the exe, else in `portable\` | `game_dirs` and the folders in them, the types `shown_file_types` leaves on (nsp pfs0 xci nca nro nso) | `Ryujinx.exe --fullscreen "<game>"` | done; no flag quits it when the game ends, and closing it asks to confirm by default |
+| RPCS3 | PlayStation 3 | `%RPCS3_CONFIG_DIR%`, else beside the exe (no %APPDATA% place) | `config\games.yml` (older: `games.yml`) and `<dev_hdd0>\game\*` (`config\vfs.yml`); titles from PARAM.SFO, only the categories HG and DG | `rpcs3.exe --no-gui --fullscreen "<game>"` | done |
+| Xenia Canary | Xbox 360 | `Documents\Xenia\` / beside the exe (`portable.txt`) | no game folder: `recent.toml` (the last 10 played); the rest through Add an emulator | `xenia_canary.exe --fullscreen "<game>"` | done |
+| xemu | Xbox | `%APPDATA%\xemu\xemu\xemu.toml` / `xemu.toml` beside the exe | `general.games_dir` (.iso .xiso, and the folders in it) and `sys.files.dvd_path` | `xemu.exe -full-screen -dvd_path "<game>"` | done |
 | mGBA | Game Boy, GBA | | | | left |
 | melonDS | Nintendo DS | | | | left |
 | Flycast | Dreamcast | | | | left |
@@ -120,6 +120,7 @@ Done:
   (`custom.rs`, `emulators.json`), the five commands for Settings > Emulators.
 - RetroArch (`retroarch.rs`). A game whose playlist names no installed core is left out, with a log line.
 - `installs.rs` and `shortcut.rs`: every place above, each cited, each testable without the registry.
+- Cemu, Ryujinx and Ryubing, RPCS3, Xenia Canary, xemu: their sources are in each file's top comment.
 - Docs: architecture.md (folders, Emulators, data files, commands), CHANGELOG, ROADMAP.
 - Art (`library/retro_art.rs`): RetroArch's thumbnails, then libretro's server, then libretro's GitHub copies, and both
   hosts in security-and-privacy.md. The page crops a cover to 2:3, so a landscape box (SNES, N64) loses its sides: the
@@ -135,7 +136,6 @@ Done:
 In progress (one lane each, in its own worktree):
 
 - Dolphin, PCSX2, DuckStation, PPSSPP.
-- Cemu, Ryujinx and Ryubing, RPCS3, Xenia Canary, xemu.
 - mGBA, melonDS, Flycast, Azahar and Lime3DS, Vita3K, shadPS4.
 - Settings > Emulators and Add an emulator, the game's menu line, Find, with page tests.
 
