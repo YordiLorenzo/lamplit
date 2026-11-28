@@ -43,9 +43,13 @@ decided to build it on 2026-11-28.
    emulator window (the emulator's own menu, opened by the player) is not this game.
 10. **Art:** RetroArch's own downloaded thumbnails first (`thumbnails\<playlist>\Named_Boxarts`, `Named_Titles`,
     `Named_Snaps`), then libretro's thumbnail server (`https://thumbnails.libretro.com/<System>/Named_Boxarts/<name>.png`,
-    with libretro's rule that `&*/:` + "`" + `<>?\|` become `_`) while Find art online is on. An emulated game's name is
-    never sent to Steam's store search: retro titles match the wrong Steam app. Change art still offers Steam's search.
-    Downloads go to `art\libretro\<System>\<kind>\<name>.png` in the data folder, laid out as on the server.
+    with libretro's rule that `&*/:` + "`" + `"<>?\|` become `_`) while Find art online is on. A file the server
+    doesn't have is asked of libretro's own copy of the same files on GitHub
+    (`https://raw.githubusercontent.com/libretro-thumbnails/<System with _>/master/...`): on 2026-11-28 the server
+    answered 404 for every file, also for titles its repositories hold. An emulated game's name is never sent to
+    Steam's store search: retro titles match the wrong Steam app. Change art still offers Steam's search. Downloads go
+    to `art\libretro\<System>\<kind>\<name>.png` in the data folder, laid out as on the server; a file neither host
+    has is noted in `art-libretro.json` and asked about again after 7 days.
 11. **Settings > Emulators** lists the emulators found, each with its number of games and an on/off switch, and the
     emulators added by hand, with Remove. Every screen works with the d-pad, Cross and Circle alone.
 12. **Add an emulator** (Settings > Add a game > Add an emulator): the player picks the emulator's exe with the drive
@@ -113,6 +117,11 @@ Done:
 - The first version of `installs.rs`: the installed-programs list, App Paths, Windows' game list, Scoop, WinGet,
   common folders, emulators added by hand.
 - Docs: architecture.md (folders, Emulators, data files, commands), CHANGELOG, ROADMAP.
+- Art (`library/retro_art.rs`): RetroArch's thumbnails, then libretro's server, then libretro's GitHub copies, and both
+  hosts in security-and-privacy.md. The page crops a cover to 2:3, so a landscape box (SNES, N64) loses its sides: the
+  page lane fits an emulated game's box inside the cover.
+- Fixes from the first review: an emulator open before Play isn't the game; disc tags without a lower-case panic; the
+  player's arguments win for a known emulator added by hand; RetroArch's folders and cores on a server aren't read.
 - **Behind Lamplit** (reproduced with 0.5.1 on TOASTER with PPSSPP in a window, 2026-11-28): the handover gave a
   game's window the screen at once only when it covered the screen. A smaller window waited 12 s (`SETTLE`) behind the
   starting screen, which took the keyboard back from it at 5 s and after each Alt+Tab. Now, for a game outside any
@@ -125,9 +134,6 @@ In progress (one lane each, in its own worktree):
 - Cemu, Ryujinx and Ryubing, RPCS3, Xenia Canary, xemu.
 - mGBA, melonDS, Flycast, Azahar and Lime3DS, Vita3K, shadPS4.
 - `installs.rs`: Start menu shortcuts, WinGet's links, sources for each place.
-- Art from RetroArch's thumbnails and libretro's (`library/retro_art.rs`), and its host in security-and-privacy.md.
-  libretro's thumbnail server answered 404 for every file on 2026-11-28; libretro's GitHub copies of the same files
-  answer, so they are the second source.
 - Settings > Emulators and Add an emulator, the game's menu line, Find, with page tests.
 
 Left:

@@ -131,8 +131,9 @@ games in Change art, which Lamplit can't download again), `quiet-saved.json` (th
 `steam-saved.json` (Steam's Guide setting and DevTools flag originals, plus a pending restore), and
 `sound-return.json` (separate output and microphone return endpoints and the last default each was routed
 through), `emulators.json` (the found emulators the player switched off, by key, and the emulators added by hand:
-each one's exe, folder of games, file types and arguments), and `art\libretro\<System>\<kind>\<name>.png` (art
-for emulated games from libretro), plus the logs. Old `setup.json` files no longer determine startup state. WebView2 keeps its profile in
+each one's exe, folder of games, file types and arguments), `art\libretro\<System>\<kind>\<name>.png` (art for
+emulated games from libretro) and `art-libretro.json` (the libretro files neither host had, with when they were
+asked for), plus the logs. Old `setup.json` files no longer determine startup state. WebView2 keeps its profile in
 `%LOCALAPPDATA%\io.github.yordilorenzo.lamplit`.
 
 `prefs.json` also keeps the trailer level (`off`, `muted`, the default, or `with_sound`),
@@ -303,7 +304,9 @@ each emulator's sources and the state of the work.
   ends" arguments, so the game's window covers the screen and the handover takes it. The watch counts the exe Lamplit
   started and what came from it as the game, as for any game outside a store, never the emulator's folder.
 - **Art.** An emulated game's name never goes to Steam's store search. `library/retro_art.rs` takes RetroArch's own
-  thumbnails first, then libretro's, while Find art online is on.
+  thumbnails first, then the files downloaded before, then, while Find art online is on, libretro's thumbnail server
+  and libretro's copies of the same files on GitHub. The box art is the cover, the in-game snap (else the title
+  screen) the background.
 - The emulator's own folder is not a game: the scan for games outside any store leaves it out.
 
 ## How a launch works
