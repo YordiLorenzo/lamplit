@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 
@@ -245,16 +246,36 @@ where
     fn failed(&mut self, url: &str, e: &ureq::Error) {
         log::warn!("art: {url} failed: {e}");
         let host = Self::host(url);
-        if art::unreachable(e) && !self.offline.contains(&host) {
+        // Too many requests: GitHub limits clients without an account, and every further request would fail too.
+        let limited = matches!(e, ureq::Error::StatusCode(429));
+        if (art::unreachable(e) || limited) && !self.offline.contains(&host) {
             log::warn!("art: {host} can't be reached, so no more art from it until the next scan");
             self.offline.push(host);
         }
     }
 }
 
+/// A libretro pass runs: one at a time.
+static FETCHING: AtomicBool = AtomicBool::new(false);
+
+/// Fetches the emulated games' missing art from libretro on a thread of its own, unless a pass runs already (the next
+/// scan's pass gets what it misses). A first pass over a big ROM collection makes thousands of requests, and the scan
+/// waits for none of them: new installs and emulator switches reach the row meanwhile.
+pub(super) fn fetch_in_background(app: &AppHandle, games: &[Game]) {
+    let games: Vec<Game> = games.iter().filter(|g| key(g).is_some()).cloned().collect();
+    if games.is_empty() || FETCHING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        fetch_missing(&app, &games);
+        FETCHING.store(false, Ordering::SeqCst);
+    });
+}
+
 /// Fetches the art still missing for the emulated games from libretro, after Steam's part (art.rs fetch_missing),
 /// and puts it in the library and tells the page, game by game.
-pub(super) fn fetch_missing(app: &AppHandle, games: &[Game]) {
+fn fetch_missing(app: &AppHandle, games: &[Game]) {
     // HTTPS only, redirects included: the answers become files the page shows.
     let agent: ureq::Agent = art::agent_config().https_only(true).build().into();
     let mut server = Server::new(|url: &str| art::image(&agent, url), || prefs::get(app).online_art);
@@ -380,6 +401,8 @@ mod tests {
         Busy,
         /// The host can't be reached.
         Unreachable,
+        /// Too many requests (429).
+        Limited,
     }
 
     /// libretro's hosts, answering from a list and keeping the URLs asked for.
@@ -400,6 +423,7 @@ mod tests {
                     Some(Answer::File(bytes)) => Ok(Some(bytes.to_vec())),
                     Some(Answer::Busy) => Err(ureq::Error::StatusCode(503)),
                     Some(Answer::Unreachable) => Err(ureq::Error::ConnectionFailed),
+                    Some(Answer::Limited) => Err(ureq::Error::StatusCode(429)),
                     None => Ok(None),
                 }
             };
@@ -631,6 +655,13 @@ mod tests {
         fetch_games(&root, &games, &mut db, 0, &mut dead.server(true), |_, _| {});
         assert_eq!(dead.asked().len(), 2);
         assert!(db.missing.is_empty());
+
+        // GitHub limits clients without an account: once it says so, the pass stops asking it.
+        let limited = Fake::new(urls(0).chain(urls(1)).map(|u| (u, Answer::Limited)).collect());
+        let mut db = Db::default();
+        fetch_games(&root, &games, &mut db, 0, &mut limited.server(true), |_, _| {});
+        assert_eq!(limited.asked().len(), 2, "every request after a 429 would fail too");
+        assert!(db.missing.is_empty(), "a 429 says nothing about the file");
 
         let off = Fake::new(Vec::new());
         fetch_games(&root, &games, &mut db, 0, &mut off.server(false), |_, _| {});

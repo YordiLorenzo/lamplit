@@ -76,7 +76,8 @@ fn games(install: &Install) -> Result<Vec<Rom>> {
         user_config_path: key
             .and_then(|k| k.get_value::<String, _>("UserConfigPath").ok())
             .filter(|p| !p.is_empty())
-            .map(PathBuf::from),
+            .map(PathBuf::from)
+            .filter(|p| crate::files::on_a_drive(p)),
         documents: crate::win::captures::documents().ok(),
         appdata: std::env::var_os("APPDATA").map(PathBuf::from),
     };

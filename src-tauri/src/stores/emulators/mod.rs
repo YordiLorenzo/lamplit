@@ -242,7 +242,7 @@ pub fn on_disk(path: &Path) -> bool {
 /// A file's name without its extension; a folder's name.
 pub fn stem(path: &Path) -> String {
     let name = crate::files::file_name(path);
-    if path.is_dir() {
+    if on_a_drive(path) && path.is_dir() {
         return name;
     }
     path.file_stem().map_or(name, |s| s.to_string_lossy().into_owned())
@@ -300,14 +300,15 @@ fn path_string(p: &Path) -> String {
 }
 
 /// A path from an emulator's config, with `/` or `\`, quoted or not: a relative one is inside the emulator's folder
-/// `dir`, where a portable emulator keeps its files.
+/// `dir`, where a portable emulator keeps its files. None for a path that isn't on a drive: Windows would sign in to
+/// that server with the player's account as soon as anything looked at it (`files::on_a_drive`).
 pub fn resolve(dir: &Path, value: &str) -> Option<PathBuf> {
     let value = value.trim().trim_matches('"');
     if value.is_empty() {
         return None;
     }
     let path = PathBuf::from(value.replace('/', "\\"));
-    Some(if path.is_absolute() { path } else { dir.join(path) })
+    Some(if path.is_absolute() { path } else { dir.join(path) }).filter(|p| on_a_drive(p))
 }
 
 #[cfg(test)]
@@ -386,5 +387,6 @@ pub(crate) mod tests {
         assert_eq!(resolve(dir, "\"D:/Games/Wii\""), Some(PathBuf::from(r"D:\Games\Wii")));
         assert_eq!(resolve(dir, r"User\Games"), Some(dir.join(r"User\Games")));
         assert_eq!(resolve(dir, "  "), None);
+        assert_eq!(resolve(dir, r"\\nas\roms"), None, "a server is never looked at");
     }
 }

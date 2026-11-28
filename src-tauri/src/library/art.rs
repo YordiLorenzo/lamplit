@@ -173,7 +173,7 @@ pub(super) fn details_appid(g: &Game) -> Option<u32> {
 /// it in the library and tells the page, game by game.
 pub fn fetch_missing(app: &AppHandle, games: &[Game]) {
     fetch_from_steam(app, games);
-    retro_art::fetch_missing(app, games);
+    retro_art::fetch_in_background(app, games);
 }
 
 fn fetch_from_steam(app: &AppHandle, games: &[Game]) {

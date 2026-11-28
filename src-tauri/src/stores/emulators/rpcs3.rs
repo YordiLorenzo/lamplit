@@ -104,7 +104,7 @@ fn home(install: &Install, config_dir: Option<&Path>) -> PathBuf {
     if portable.is_dir() {
         return portable;
     }
-    config_dir.map_or_else(|| install.dir().to_path_buf(), Path::to_path_buf)
+    config_dir.filter(|d| crate::files::on_a_drive(d)).map_or_else(|| install.dir().to_path_buf(), Path::to_path_buf)
 }
 
 /// A path from vfs.yml, `$(EmulatorDir)` being `emu_dir`; a relative one is inside RPCS3's folder `home`.
