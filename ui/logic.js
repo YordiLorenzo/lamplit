@@ -543,8 +543,8 @@ const gamesText = (n) => (n === 1 ? '1 game' : `${n} games`);
 
 /**
  * The last step of Add an emulator: the types of file in its folder of games, each with how many there are and
- * checked or not; then the arguments it starts with, and the row that adds it. Nothing but a line while the folder is
- * read, or when it has no files that may be games.
+ * checked or not; then, set apart (style.css), the arguments it starts with and the row that adds it. Nothing but a
+ * line while the folder is read, or when it has no files that may be games.
  * @param {import('./api.js').Extension[] | null} types  null while Lamplit reads the folder
  * @param {string[]} checked  the types to list
  * @param {string} args  as typed
@@ -556,9 +556,9 @@ export function emulatorTypeRows(types, checked, args) {
   return [
     ...types.map(({ extension, files }) => {
       const on = checked.includes(extension);
-      return { kind: 'type', id: extension, label: `.${extension} · ${files === 1 ? '1 file' : `${files} files`}`, on, icon: on ? 'i-checkbox-on' : 'i-checkbox' };
+      const icon = /** @type {import('./icons.js').IconId} */ (on ? 'i-checkbox-on' : 'i-checkbox');
+      return { kind: 'type', id: extension, label: `.${extension} · ${files === 1 ? '1 file' : `${files} files`}`, on, icon };
     }),
-    { heading: 'Starts with' },
     { kind: 'args', label: 'Arguments', value: argsLine(args) },
     { kind: 'emuadd', label: 'Add emulator' },
   ];

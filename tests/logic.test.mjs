@@ -670,7 +670,6 @@ describe('Emulators', () => {
       assert.deepEqual(list.map((r) => r.heading ? `# ${r.heading}` : `${r.kind}|${r.label}|${r.value ?? ''}`), [
         'type|.iso · 412 files|',
         'type|.chd · 1 file|',
-        '# Starts with',
         'args|Arguments|"{rom}"',
         'emuadd|Add emulator|',
       ]);

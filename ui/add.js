@@ -32,7 +32,7 @@ const TITLES = {
   name: 'Name the game',
   'emu-exe': "Choose the emulator's exe",
   'emu-folder': 'Choose its folder of games',
-  'emu-types': 'Choose the types of game file',
+  'emu-types': 'Choose the file types',
   'emu-args': 'Type the arguments',
 };
 

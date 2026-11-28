@@ -419,7 +419,9 @@ function boxOf(url) {
           boxes.set(url, box);
           if (box.boxed) boxRead(url);
         },
-        () => boxes.set(url, { boxed: false, fill: '' })
+        () => {
+          boxes.set(url, { boxed: false, fill: '' });
+        }
       );
   }
   return boxes.get(url);

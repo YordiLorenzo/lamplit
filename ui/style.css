@@ -1122,6 +1122,8 @@ body:has(#find.on) #filters { opacity: 0; transition: none; }
 #add.arguments #emuField { display: flex; }
 #add.arguments #emuKeys { display: grid; }
 #emuArgs { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The arguments and Add emulator stand apart from the file types above them. */
+#addList .row.args { margin-top: 2.4vh; }
 /* A command line in a monospace font: its quotes, slashes and {rom} stand apart. */
 #emuArgs, #addList .row.args .value { font-family: ui-monospace, Consolas, monospace; }
 /* A type of file that is listed has its box in the accent. */
