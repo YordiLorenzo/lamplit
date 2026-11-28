@@ -3,12 +3,28 @@
 // the emulator's own full-screen command line. The player sets nothing up; emulators they add by hand (custom.rs)
 // are read the same way. docs/emulators.md has the decisions and each emulator's sources.
 
+mod azahar;
+mod cemu;
+mod dolphin;
+mod duckstation;
+mod flycast;
+mod melonds;
+mod mgba;
+mod pcsx2;
+mod ppsspp;
+mod retroarch;
+mod rpcs3;
+mod ryujinx;
+mod shadps4;
+mod vita3k;
+mod xemu;
+mod xenia;
+
 pub mod args;
 pub mod custom;
 mod discs;
 mod installs;
 pub mod names;
-mod retroarch;
 
 pub use custom::Settings;
 
@@ -41,7 +57,24 @@ pub struct Profile {
 }
 
 /// Every known emulator, in the order Settings lists them.
-pub const PROFILES: &[&Profile] = &[&retroarch::PROFILE];
+pub const PROFILES: &[&Profile] = &[
+    &retroarch::PROFILE,
+    &dolphin::PROFILE,
+    &pcsx2::PROFILE,
+    &duckstation::PROFILE,
+    &ppsspp::PROFILE,
+    &cemu::PROFILE,
+    &ryujinx::PROFILE,
+    &rpcs3::PROFILE,
+    &xenia::PROFILE,
+    &xemu::PROFILE,
+    &mgba::PROFILE,
+    &melonds::PROFILE,
+    &flycast::PROFILE,
+    &azahar::PROFILE,
+    &vita3k::PROFILE,
+    &shadps4::PROFILE,
+];
 
 /// The profile whose exe is `exe`.
 pub fn profile_of(exe: &Path) -> Option<&'static Profile> {
