@@ -64,15 +64,20 @@ decided to build it on 2026-11-28.
 
 ## How an emulator is found
 
-`installs.rs` looks in these places, for each profile's exe names, and keeps each exe once:
+`installs.rs` looks in these places, in this order, for each profile's exe names, and keeps one install per real exe
+(a Scoop shim or a WinGet link counts as the exe it starts):
 
-- Windows' installed-programs list (the Uninstall keys): `InstallLocation`, else `DisplayIcon`.
-- App Paths (`HKLM` and `HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\<exe>`).
-- Scoop: `%SCOOP%` or `%USERPROFILE%\scoop`, and `%ProgramData%\scoop`, `apps\<app>\current\`.
-- WinGet's portable packages: `%LOCALAPPDATA%\Microsoft\WinGet\Packages\<id>_<source>\`.
-- Start menu shortcuts (`%APPDATA%` and `%ProgramData%\Microsoft\Windows\Start Menu\Programs`), read from the .lnk's
-  local path.
+- Windows' installed-programs list (the Uninstall keys): `InstallLocation`, else `DisplayIcon` (its `,<index>` is
+  optional, as Inno Setup writes it).
+- App Paths (`HKLM` and `HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\<exe>`), with `%...%` values
+  expanded.
 - Windows' game list (Game Bar's `GameConfigStore`), which names an emulator's exe once it has run full screen.
+- Start menu shortcuts (`%APPDATA%` and `%ProgramData%\Microsoft\Windows\Start Menu\Programs`), read from the .lnk's
+  LinkInfo local path ([MS-SHLLINK]), Unicode when it has one (`shortcut.rs`).
+- Scoop: `%SCOOP%`, else `root_path` in Scoop's config, else `%USERPROFILE%\scoop`; and `%SCOOP_GLOBAL%`, else
+  `global_path`, else `%ProgramData%\scoop`; `apps\<app>\current\`.
+- WinGet's portable packages in `%LOCALAPPDATA%\Microsoft\WinGet\Packages\<id>_<source>\`, `%ProgramFiles%\WinGet\Packages`
+  and the x86 one, and the exes its `Links` folders point to.
 - Common folders: `Program Files`, `Program Files (x86)`, `%LOCALAPPDATA%\Programs`, and on each fixed drive
   `Emulators`, `Games` and `Games\Emulators`, one folder down.
 - The emulators the player added by hand.
@@ -114,8 +119,7 @@ Done:
 - Names (`names.rs`), discs (`discs.rs`), arguments (`args.rs`), emulators added by hand and the switches
   (`custom.rs`, `emulators.json`), the five commands for Settings > Emulators.
 - RetroArch (`retroarch.rs`). A game whose playlist names no installed core is left out, with a log line.
-- The first version of `installs.rs`: the installed-programs list, App Paths, Windows' game list, Scoop, WinGet,
-  common folders, emulators added by hand.
+- `installs.rs` and `shortcut.rs`: every place above, each cited, each testable without the registry.
 - Docs: architecture.md (folders, Emulators, data files, commands), CHANGELOG, ROADMAP.
 - Art (`library/retro_art.rs`): RetroArch's thumbnails, then libretro's server, then libretro's GitHub copies, and both
   hosts in security-and-privacy.md. The page crops a cover to 2:3, so a landscape box (SNES, N64) loses its sides: the
@@ -133,7 +137,6 @@ In progress (one lane each, in its own worktree):
 - Dolphin, PCSX2, DuckStation, PPSSPP.
 - Cemu, Ryujinx and Ryubing, RPCS3, Xenia Canary, xemu.
 - mGBA, melonDS, Flycast, Azahar and Lime3DS, Vita3K, shadPS4.
-- `installs.rs`: Start menu shortcuts, WinGet's links, sources for each place.
 - Settings > Emulators and Add an emulator, the game's menu line, Find, with page tests.
 
 Left:
