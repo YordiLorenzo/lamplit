@@ -101,12 +101,12 @@ Each row is filled in from the cited source when that emulator's part lands. "St
 | RPCS3 | PlayStation 3 | `%RPCS3_CONFIG_DIR%`, else beside the exe (no %APPDATA% place) | `config\games.yml` (older: `games.yml`) and `<dev_hdd0>\game\*` (`config\vfs.yml`); titles from PARAM.SFO, only the categories HG and DG | `rpcs3.exe --no-gui --fullscreen "<game>"` | done |
 | Xenia Canary | Xbox 360 | `Documents\Xenia\` / beside the exe (`portable.txt`) | no game folder: `recent.toml` (the last 10 played); the rest through Add an emulator | `xenia_canary.exe --fullscreen "<game>"` | done |
 | xemu | Xbox | `%APPDATA%\xemu\xemu\xemu.toml` / `xemu.toml` beside the exe | `general.games_dir` (.iso .xiso, and the folders in it) and `sys.files.dvd_path` | `xemu.exe -full-screen -dvd_path "<game>"` | done |
-| mGBA | Game Boy, GBA | | | | left |
-| melonDS | Nintendo DS | | | | left |
-| Flycast | Dreamcast | | | | left |
-| Azahar, Lime3DS | Nintendo 3DS | | | | left |
-| Vita3K | PS Vita | | | | left |
-| shadPS4 | PlayStation 4 | | | | left |
+| mGBA | Game Boy, Game Boy Color, Game Boy Advance | `%APPDATA%\mGBA\library.sqlite3` / `library.sqlite3` beside `mGBA.exe` with `portable.ini` (or its `[portable] path`) | `library.sqlite3`: `roots`, `paths`, `roms` (platform from mGBA's own record, else the file type) | `mGBA.exe -f "<rom>"` | done; quits only when its window closes |
+| melonDS | Nintendo DS | none read: it keeps the last folder and ten recent files only | none: Add an emulator | `melonDS.exe -f "<rom>"` | done; quits only when its window closes |
+| Flycast | Dreamcast | `emu.cfg` beside `flycast.exe` (Windows keeps it there in both layouts) | `[config] Dreamcast.ContentPath` and the folders in it: .cdi .cue .chd .gdi | `flycast.exe -config window:fullscreen=yes "<rom>"` | done |
+| Azahar, Lime3DS | Nintendo 3DS | `%APPDATA%\Azahar\config\qt-config.ini` (`Lime3DS`) / `user\config\qt-config.ini` beside the exe | `[UI] Paths\gamedirs\<n>\path`, `deep_scan`; the two built-in entries for titles inside the emulator are left out | `azahar.exe -f "<rom>"`, `lime3ds.exe` the same (2119 and newer: 2118 took `-g` before the game) | done; quits only when its window closes |
+| Vita3K | PS Vita | `config.yml` beside the exe, apps in `%APPDATA%\Vita3K\Vita3K` or its `pref-path` / `portable\config.yml`, apps in `portable\fs` | `ux0\app\<title id>`, TITLE from `sce_sys\param.sfo` | `Vita3K.exe --frontend=sdl -F -r <title id>` | done |
+| shadPS4 | PlayStation 4 | `%APPDATA%\shadPS4\config.json` / `user\config.json` beside the exe (0.15.1 and newer) | `General.install_dirs` (on): folders with `sce_sys\param.sfo` and `eboot.bin`, not `-UPDATE` or `-patch` | `shadPS4.exe -f true -g "<game folder>"`; its launcher `shadPS4QtLauncher.exe -d -g "<game folder>" -- -f true` | done |
 
 ## State
 
@@ -123,6 +123,8 @@ Done:
 - Cemu, Ryujinx and Ryubing, RPCS3, Xenia Canary, xemu: their sources are in each file's top comment.
 - Dolphin, PCSX2, DuckStation, PPSSPP, with `ini.rs` (the INI reader and the `[GameList]` scan PCSX2 and DuckStation
   share). Documents is Windows' known folder, which OneDrive may have moved.
+- mGBA (its library through `stores/sqlite.rs`), melonDS (no game list: Add an emulator), Flycast, Azahar and Lime3DS,
+  Vita3K, shadPS4. No emulator was left out.
 - Docs: architecture.md (folders, Emulators, data files, commands), CHANGELOG, ROADMAP.
 - Art (`library/retro_art.rs`): RetroArch's thumbnails, then libretro's server, then libretro's GitHub copies, and both
   hosts in security-and-privacy.md. The page crops a cover to 2:3, so a landscape box (SNES, N64) loses its sides: the
@@ -137,7 +139,6 @@ Done:
 
 In progress (one lane each, in its own worktree):
 
-- mGBA, melonDS, Flycast, Azahar and Lime3DS, Vita3K, shadPS4.
 - Settings > Emulators and Add an emulator, the game's menu line, Find, with page tests.
 
 Left:

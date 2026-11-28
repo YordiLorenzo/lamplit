@@ -80,6 +80,13 @@ while you play. When the game closes, Lamplit is back on screen.
   that starts from a script, choose its .bat or .cmd file: Lamplit runs it in its own folder without a console
   window, and the game counts as running while the programs the script started run. When the script opens the game
   through a program that was already running, such as a store app, Lamplit can't tell when the game ends.
+- **Emulated games.** Lamplit finds the emulators it knows (RetroArch, Dolphin, PCSX2, DuckStation and more, listed
+  under [Emulators](#emulators)), reads the game folders and game lists each one already keeps, and puts every game
+  in the row, named without its region and dump tags. A game on several discs shows once. Play starts the emulator
+  full screen with that game, and the game's menu shows its platform and its emulator. **Settings > Emulators**
+  switches an emulator's games off. For any other emulator, **Settings > Add a game > Add an emulator** takes its exe,
+  a folder of games and the types of file to list, and, if it needs more than the game's path, arguments with
+  `{rom}`. Lamplit doesn't download emulators, BIOS files or games.
 - **New installs show up by themselves.** Lamplit looks again every time it comes back to the front. If a store's
   list cannot be read, its games stay in the row until a later scan can read it.
 - **Steam's install and update state** on the game: "Installing" or "Update pending".
@@ -246,6 +253,33 @@ Epic's new launcher, in preview since 14 October 2026, has not yet been checked 
 
 Other stores aren't read yet. Their games can still turn up as games outside any store, but Lamplit then starts the
 game's exe directly, which some of those games refuse.
+
+### Emulators
+
+Lamplit finds an emulator wherever it is: installed, through Scoop or WinGet, in a Start menu shortcut, or unpacked
+in `Program Files`, `%LOCALAPPDATA%\Programs`, or `Emulators`, `Games` or `Games\Emulators` on any drive. It reads
+the emulator's own settings, beside its exe for a portable copy, and lists the games found there.
+
+| Emulator | Platforms | Where Lamplit finds its games |
+| --- | --- | --- |
+| RetroArch | Every system it has a core for | Its playlists, each game with the core it was scanned with |
+| Dolphin | GameCube, Wii | The game folders in its settings |
+| PCSX2 | PlayStation 2 | The game list folders in its settings |
+| DuckStation | PlayStation | The game list folders in its settings |
+| PPSSPP | PSP | Its recent games, its pinned folders and its memory stick's games |
+| Cemu | Wii U | The game paths in its settings, and the titles installed in it |
+| Ryujinx, Ryubing | Switch | The game folders in its settings |
+| RPCS3 | PlayStation 3 | Its game list and the games installed in it |
+| Xenia Canary | Xbox 360 | The last ten games it played |
+| xemu | Xbox | Its games folder and the disc in its drive |
+| mGBA | Game Boy, Game Boy Color, Game Boy Advance | Its library |
+| melonDS | Nintendo DS | None of its own: add its folder of games in **Add an emulator** |
+| Flycast | Dreamcast | The content folders in its settings |
+| Azahar, Lime3DS | Nintendo 3DS | The game folders in its settings |
+| Vita3K | PS Vita | The games installed in it |
+| shadPS4 | PlayStation 4 | The game folders in its settings |
+
+[docs/emulators.md](docs/emulators.md) names the settings each one is read from, and the command line it starts.
 
 ### Controllers
 
@@ -447,13 +481,13 @@ risk of Steam's DevTools port.
 | --- | --- | --- | --- |
 | Price and source | Free, source on GitHub (noncommercial licence) | Free, closed source | Free, MIT licence |
 | Runs on | Windows | Windows, macOS, Linux, SteamOS | Windows |
-| Games it lists | Installed games from ten stores and outside any store, found by itself, and games you add by hand | Steam games; others as shortcuts you add by hand | Games from the libraries you connect through its add-ons, and emulated games |
+| Games it lists | Installed games from ten stores and outside any store, and the games your emulators know, found by itself, and games you add by hand | Steam games; others as shortcuts you add by hand | Games from the libraries you connect through its add-ons, and emulated games |
 | Before a game starts | Starts the store apps it needs, waits for sign-in, shows Steam's update progress | Steam updates its own games first | Starts the game through its store or its exe |
 | Controllers | DualSense, Xbox, the new Steam Controller and other controllers Windows knows; keyboard and mouse | Most controllers, through Steam Input | Many controllers, through SDL |
-| Themes, add-ons, emulators | No | No themes or add-ons; emulators as shortcuts you add | Yes, with an add-on browser |
+| Themes, add-ons, emulators | Emulators, found with their games; no themes or add-ons | No themes or add-ons; emulators as shortcuts you add | Yes, with an add-on browser |
 | Also does | Trailers, a page for each game, your screenshots, quiet mode, sound that follows the headset, PRO X 2 headset settings, NVIDIA stats switch | Store, friends and chat, Steam Input remapping, Remote Play | Metadata, filters and collections, play time |
 
-Choose Big Picture if nearly everything you play is on Steam. Choose Playnite if you want themes, emulators, or a
+Choose Big Picture if nearly everything you play is on Steam. Choose Playnite if you want themes, add-ons, or a
 library you shape yourself. Lamplit is for a TV PC that already has games in several stores and should show them all
 without setup.
 
