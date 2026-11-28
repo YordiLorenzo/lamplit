@@ -540,12 +540,16 @@ fn seen_windows(before: &HashSet<isize>, procs: &[Proc], pids: &HashSet<u32>, wa
 pub fn resume(app: &AppHandle) {
     let Some((id, watch)) = app.state::<Launcher>().running() else { return };
     let pids = watch.pids(&Processes::now().list());
+    // Asked to close from the dock: an emulator, say, closes its window at once, and its processes end a moment later.
+    let closing = crate::dock::closed_from_dock(&id, watch.opened);
     let main = app.clone();
     let _ = app.run_on_main_thread(move || {
         let found = game_windows(&pids).first().copied();
         log::info!("resume {id}: game window {:?}", found.map(|w| w.0));
         match found {
             Some(w) => window::force_foreground(w),
+            // Minimised, Lamplit would leave the desktop on screen until the watch sees the game gone, 5 s on.
+            None if closing => bring_lamplit_forward(&main),
             // A game whose window Lamplit can't tell may be behind it.
             None => minimize_lamplit(&main),
         }
