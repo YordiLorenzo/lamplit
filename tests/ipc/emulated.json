@@ -1,0 +1,30 @@
+{
+  "id": "emu:pcsx2:d:\\roms\\ps2\\racer (usa).iso",
+  "name": "Racer",
+  "store": null,
+  "dir": "D:\\ROMs\\PS2\\Racer (USA).iso",
+  "note": null,
+  "last_played": 0,
+  "play_minutes": 0,
+  "favourite": false,
+  "hidden": false,
+  "art": {
+    "portrait": null,
+    "hero": null,
+    "logo": null
+  },
+  "art_choice": null,
+  "own_art": {
+    "portrait": null,
+    "hero": null,
+    "logo": null,
+    "trailer": null
+  },
+  "manual": false,
+  "requires": [],
+  "emulator": {
+    "key": "pcsx2",
+    "name": "PCSX2",
+    "platform": "PlayStation 2"
+  }
+}

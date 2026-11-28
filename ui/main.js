@@ -9,7 +9,7 @@ import { mountIcons } from './icons.js';
 import { onPlay, onStep, onSummoned } from './launch.js';
 import { layout, onArt, setGames } from './library.js';
 import { startScreensaver, wake } from './screensaver/index.js';
-import { refreshAccessories, setRestoreStep, setStores, setUpdate } from './settings.js';
+import { refreshAccessories, refreshEmulators, setRestoreStep, setStores, setUpdate } from './settings.js';
 import { showNews } from './news.js';
 import { startSounds } from './sounds.js';
 import { nameSprings } from './springs.js';
@@ -100,6 +100,8 @@ async function init() {
     api.onGames((games) => {
       heardGames = true;
       setGames(games);
+      // A rescan after an emulator changed brings its games: Settings > Emulators counts them.
+      refreshEmulators();
     }),
     api.onArt(onArt),
     api.onPad((action) => act(action, 'pad')),

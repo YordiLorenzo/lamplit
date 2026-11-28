@@ -39,25 +39,33 @@ const ANSWER_WITHIN: Duration = Duration::from_millis(100);
 pub struct Watch {
     dirs: Vec<String>,
     names: Vec<String>,
-    /// A game outside any store, added by hand or found (Windows' game list may name an exe in Downloads): the exe
-    /// Lamplit starts, and the processes seen coming from it. A script added by hand runs in no process of its own:
-    /// the cmd.exe that runs it, from `seed`, starts the game. Its folder can hold other programs too, so the game is
-    /// that exe and what it started, wherever that runs from (a launcher in `Launcher\` starts the game in `bin\`), and
-    /// not everything in the folder, as for a store's game. Shared by the copies of a watch: the watcher's looks add to
-    /// it (`track`), and the dock's close requests read it.
+    /// A game outside any store, added by hand or found (Windows' game list may name an exe in Downloads), or started
+    /// by an emulator: the exe Lamplit starts, and the processes seen coming from it. For an emulated game that is the
+    /// emulator, never every program in the emulator's folder: the player may open the emulator's menu there too. A
+    /// script added by hand runs in no process of its own: the cmd.exe that runs it, from `seed`, starts the game. Its
+    /// folder can hold other programs too, so the game is that exe and what it started, wherever that runs from (a
+    /// launcher in `Launcher\` starts the game in `bin\`), and not everything in the folder, as for a store's game.
+    /// Shared by the copies of a watch: the watcher's looks add to it (`track`), and the dock's close requests read it.
     launched: Option<(String, Arc<Mutex<Lineage>>)>,
     /// When this launch opened the game. What the player asked of the game before then was about an earlier session.
     pub opened: Instant,
+    /// A game added by hand or an emulator's: any window of the game's gets the screen once it is up (see
+    /// `Handover::windowed`). A game found outside any store is mostly a PC game with a splash, and waits as a store's.
+    windowed: bool,
 }
 
 impl Watch {
     fn of(g: &Game) -> Self {
         let dirs = std::iter::once(&g.dir).chain(&g.extra_dirs).map(|d| format!("{}\\", folder_key(d))).collect();
         let launched = match &g.launch {
-            Launch::Exe(exe) if g.store.is_none() => Some((folder_key(exe), Arc::default())),
+            Launch::Exe(exe) | Launch::ExeArgs(exe, _) if g.store.is_none() => {
+                let lineage = Lineage { only_new: g.emulator.is_some(), ..Lineage::default() };
+                Some((folder_key(exe), Arc::new(Mutex::new(lineage))))
+            }
             _ => None,
         };
-        Watch { dirs, names: g.exe_names.clone(), launched, opened: Instant::now() }
+        let windowed = launched.is_some() && (g.manual || g.emulator.is_some());
+        Watch { dirs, names: g.exe_names.clone(), launched, opened: Instant::now(), windowed }
     }
 
     /// The watcher's look at `procs`, the newest list of processes: the game's processes among them. Only these looks
@@ -166,6 +174,9 @@ pub struct Lineage {
     game: HashMap<(u32, u64), Member>,
     /// When the process Lamplit started began (`Watch::seed`).
     since: Option<u64>,
+    /// An emulated game: the emulator's exe counts only from the launch on. An emulator the player had open already
+    /// runs another game, or its menu, and must neither keep this game's session going nor close with it.
+    only_new: bool,
 }
 
 /// One of the game's processes.
@@ -183,7 +194,10 @@ impl Lineage {
     /// came through a step no look saw (see `came_through_unseen`), other than the programs in NOT_THE_GAME, and
     /// returns those that run now. `dirs`: the game's folders.
     fn update(&mut self, exe: &str, dirs: &[String], procs: &[Proc]) -> HashSet<u32> {
-        for p in procs.iter().filter(|p| p.exe.is_some_and(|e| folder_key(e) == exe)) {
+        let new = |p: &Proc| !self.only_new || self.since.is_some_and(|since| p.started >= since);
+        let runs_exe: Vec<&Proc> =
+            procs.iter().filter(|p| p.exe.is_some_and(|e| folder_key(e) == exe) && new(p)).collect();
+        for p in runs_exe {
             self.add(p, true);
         }
         let not_the_game = |p: &Proc| NOT_THE_GAME.iter().any(|n| p.name.eq_ignore_ascii_case(n));
@@ -264,7 +278,7 @@ pub fn watch_game(app: &AppHandle, generation: u64, game: &Game, before: &HashSe
     let opened = watch.opened;
     let mut hinted = false;
     let mut reminded = false;
-    let mut looking = Looking { app, generation, id, name, before, handover: Handover::default() };
+    let mut looking = Looking { app, generation, id, name, before, handover: Handover::new(watch.windowed) };
     loop {
         std::thread::sleep(if screen.handed { Duration::from_secs(1) } else { LOOK_EVERY });
         if tracker.waiting() {
@@ -333,7 +347,7 @@ pub fn watch_game(app: &AppHandle, generation: u64, game: &Game, before: &HashSe
                 launcher.waiting_again(generation);
                 events::emit(app, Event::Play(Play::Starting { id }));
                 hold(app, generation);
-                looking.handover = Handover::default();
+                looking.handover = Handover::new(watch.windowed);
             }
             Step::Ended => return ended(app, generation, game),
             Step::TimedOut => {
@@ -511,7 +525,7 @@ fn seen_windows(before: &HashSet<isize>, procs: &[Proc], pids: &HashSet<u32>, wa
                 own: game || procs.iter().any(|p| p.pid == pid && watch.runs_from(p)),
                 covers,
                 // Only the game's window gets the screen, so only its window is asked.
-                answers: game && covers && window::responds(w, ANSWER_WITHIN),
+                answers: game && (covers || watch.windowed) && window::responds(w, ANSWER_WITHIN),
             });
         }
         ControlFlow::Continue(())
@@ -524,12 +538,16 @@ fn seen_windows(before: &HashSet<isize>, procs: &[Proc], pids: &HashSet<u32>, wa
 pub fn resume(app: &AppHandle) {
     let Some((id, watch)) = app.state::<Launcher>().running() else { return };
     let pids = watch.pids(&Processes::now().list());
+    // Asked to close from the dock: an emulator, say, closes its window at once, and its processes end a moment later.
+    let closing = crate::dock::closed_from_dock(&id, watch.opened);
     let main = app.clone();
     let _ = app.run_on_main_thread(move || {
         let found = game_windows(&pids).first().copied();
         log::info!("resume {id}: game window {:?}", found.map(|w| w.0));
         match found {
             Some(w) => window::force_foreground(w),
+            // Minimised, Lamplit would leave the desktop on screen until the watch sees the game gone, 5 s on.
+            None if closing => bring_lamplit_forward(&main),
             // A game whose window Lamplit can't tell may be behind it.
             None => minimize_lamplit(&main),
         }
@@ -729,6 +747,45 @@ mod tests {
         assert!(watch.track(&game).is_empty(), "nothing else leads to it");
         watch.seed(launcher);
         assert_eq!(watch.track(&game), HashSet::from([2]));
+    }
+
+    #[test]
+    fn only_games_added_by_hand_and_emulated_games_get_their_window_at_once() {
+        let found =
+            Game::new("pc:x".into(), "X".into(), None, r"D:\Games\X".into(), Launch::Exe(r"D:\Games\X\x.exe".into()));
+        assert!(!Watch::of(&found).windowed, "a splash of a PC game found outside any store would get the screen");
+        assert!(Watch::of(&Game { manual: true, ..found.clone() }).windowed);
+        assert!(!example().windowed, "a store's game waits for its window over the screen");
+    }
+
+    #[test]
+    fn an_emulator_the_player_had_open_already_isnt_the_game_it_starts() {
+        let exe = r"C:\Emulators\RetroArch\retroarch.exe";
+        let mut game = Game::new(
+            r"emu:retroarch:d:\roms\racer.nes".into(),
+            "Racer".into(),
+            None,
+            PathBuf::from(r"D:\ROMs\Racer.nes"),
+            Launch::ExeArgs(PathBuf::from(exe), "-f".into()),
+        );
+        game.emulator = Some(crate::stores::emulators::Emulated {
+            key: "retroarch".into(),
+            name: "RetroArch".into(),
+            platform: None,
+            art: crate::stores::emulators::ArtKey::default(),
+        });
+        let watch = Watch::of(&game);
+        let started = launcher();
+        let (pid, at) = (started.pid, started.started);
+        watch.seed(started);
+        // RetroArch's menu, open on the desktop since a minute before Play.
+        let open_before = proc(2, exe, at - 60, Some(900));
+        let this_game = proc(pid, exe, at, Some(900));
+        assert_eq!(watch.track(&[open_before, this_game]), [pid].into(), "Close game would close the other RetroArch");
+        assert_eq!(watch.own_pids(&[open_before, this_game]), [pid].into());
+        // The negative control: for a game added by hand, a copy that runs already is the game, brought back.
+        let by_hand = racer(exe, r"C:\Emulators\RetroArch");
+        assert!(by_hand.track(&[open_before]).contains(&2));
     }
 
     #[test]

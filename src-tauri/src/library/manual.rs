@@ -109,6 +109,10 @@ pub struct FolderEntry {
     pub kind: EntryKind,
     /// For an exe or a script: the name the game would get, as discovery names a game outside any store.
     pub title: Option<String>,
+    /// For the exe of a known emulator: its name. Add an emulator starts its games with that emulator's own command
+    /// line when the player types no arguments.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emulator: Option<&'static str>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize)]
@@ -139,6 +143,7 @@ pub fn browse(path: Option<&str>, art: Option<ArtKind>) -> Result<Folder> {
                     path: root,
                     kind: EntryKind::Drive,
                     title: None,
+                    emulator: None,
                 }
             })
             .collect();
@@ -172,7 +177,9 @@ fn entry(path: &Path, meta: &std::fs::Metadata, art: Option<ArtKind>) -> Option<
         _ => return None,
     };
     let title = matches!(kind, EntryKind::Exe | EntryKind::Script).then(|| name_for(path));
-    Some(FolderEntry { name: file_name(path), path: path_string(path), kind, title })
+    let emulator =
+        (kind == EntryKind::Exe).then(|| crate::stores::emulators::profile_of(path).map(|p| p.name)).flatten();
+    Some(FolderEntry { name: file_name(path), path: path_string(path), kind, title, emulator })
 }
 
 fn path_string(p: &Path) -> String {
@@ -292,6 +299,7 @@ mod tests {
         file(root.join("Game.EXE"));
         file(root.join("notes.txt"));
         file(root.join("b.exe"));
+        file(root.join(r"RetroArch\retroarch.exe"));
         file(root.join("start.bat"));
         file(root.join("Run.CMD"));
         file(root.join("setup.ps1"));
@@ -306,6 +314,7 @@ mod tests {
             listed,
             [
                 ("alpha", EntryKind::Folder),
+                ("RetroArch", EntryKind::Folder),
                 ("Zed", EntryKind::Folder),
                 ("b.exe", EntryKind::Exe),
                 ("Game.EXE", EntryKind::Exe),
@@ -339,6 +348,10 @@ mod tests {
         assert!(browse(Some(r"\\nas\games"), None).is_err());
         let drives = browse(None, None).unwrap();
         assert!(drives.path.is_none() && drives.entries.iter().any(|d| d.name == "C:" && d.kind == EntryKind::Drive));
+        // A known emulator's exe says which it is, for Add an emulator; another exe doesn't.
+        let ra = browse(Some(&path_string(&root.join("RetroArch"))), None).unwrap();
+        assert_eq!(ra.entries[0].emulator, Some("RetroArch"));
+        assert_eq!(folder.entries.iter().find(|e| e.name == "b.exe").unwrap().emulator, None);
         let _ = fs::remove_dir_all(root);
     }
 
@@ -353,18 +366,21 @@ mod tests {
                     path: r"D:\Games\Racer".into(),
                     kind: EntryKind::Folder,
                     title: None,
+                    emulator: None,
                 },
                 FolderEntry {
                     name: "tetris.exe".into(),
                     path: r"D:\Games\tetris.exe".into(),
                     kind: EntryKind::Exe,
                     title: Some("Tetris".into()),
+                    emulator: None,
                 },
                 FolderEntry {
                     name: "windowed.bat".into(),
                     path: r"D:\Games\windowed.bat".into(),
                     kind: EntryKind::Script,
                     title: Some("Windowed".into()),
+                    emulator: None,
                 },
             ],
         };

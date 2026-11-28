@@ -24,6 +24,8 @@ src-tauri/
     library/         the game list: discovery, sorting, art and the art the player chose, favourites, hidden
                      games, play time, games added by hand and local screenshots (captures.rs)
     stores/          one file per store app; loose.rs finds games outside any store
+      emulators/     emulators as sources of games: installs.rs finds them, one file per emulator reads its games and
+                     builds its command line, custom.rs keeps the ones added by hand and the switches
     launch/          starting a game, watching it, handing the screen over to it, and Lamplit's own window
     dock/            the in-game dock: its window over a game, the news it shows, closing the game
     devices/         controllers (pad/), the headset, sound devices, where the sound goes
@@ -128,7 +130,10 @@ outside any store; 0.1.0's `played.json` is still read for the last-played times
 games in Change art, which Lamplit can't download again), `quiet-saved.json` (the settings quiet mode replaced),
 `steam-saved.json` (Steam's Guide setting and DevTools flag originals, plus a pending restore), and
 `sound-return.json` (separate output and microphone return endpoints and the last default each was routed
-through), plus the logs. Old `setup.json` files no longer determine startup state. WebView2 keeps its profile in
+through), `emulators.json` (the found emulators the player switched off, by key, and the emulators added by hand:
+each one's exe, folder of games, file types and arguments), `art\libretro\<System>\<kind>\<name>.png` (art for
+emulated games from libretro) and `art-libretro.json` (the libretro files neither host had, with when they were
+asked for), plus the logs. Old `setup.json` files no longer determine startup state. WebView2 keeps its profile in
 `%LOCALAPPDATA%\io.github.yordilorenzo.lamplit`.
 
 `prefs.json` also keeps the trailer level (`off`, `muted`, the default, or `with_sound`),
@@ -273,6 +278,37 @@ the Preview uses the presence of a non-empty encrypted `auth\access-token-prod.d
 The account cache alone only records past logins. These are local hints, not proof that Epic still accepts the
 session; the existing Try anyway action remains available. [Sources and Windows verification limits](epic-launcher.md).
 
+## Emulators
+
+`stores/emulators/` makes emulators sources of games, as stores are. [emulators.md](emulators.md) has the decisions,
+each emulator's sources and the state of the work.
+
+- **Finding them.** `installs.rs` looks for each known emulator's exe in Windows' installed-programs list, App Paths,
+  Windows' game list, Scoop, WinGet's portable packages, the Start menu's shortcuts, the folders players unpack
+  emulators to (`Program Files`, `%LOCALAPPDATA%\Programs`, and `Emulators`, `Games` and `Games\Emulators` on each
+  fixed drive), and the emulators added by hand. Each exe counts once.
+- **Their games.** Each emulator's file (`retroarch.rs`, `dolphin.rs` and so on) has a `Profile`: its exe names, the
+  names it is installed under, how to read its games and how to start one. It reads the settings beside the exe for
+  a portable copy, else in the user's profile, and lists the games in the game folders or the game list there. Each
+  game is a `Game` with the id `emu:<emulator>:<path in folder_key spelling>`, no store, its file as `dir` (so the
+  library and the scan for games outside any store never take a folder of games for one game), the launch
+  `ExeArgs(<emulator exe>, <arguments>)`, and `emulator: { key, name, platform }` for the page. `names.rs` takes the
+  region and dump tags off the names, and `discs.rs` shows a game on several discs once. A folder on a server is never
+  read (`files::on_a_drive`). An emulator whose settings can't be read keeps its games from the previous scan.
+- **Added by hand.** `custom.rs` keeps `emulators.json`: the switches, and each emulator added by hand. Its games are
+  the files of the chosen types in its folder and below. An exe of a known emulator starts its games with that
+  emulator's command line; any other gets `"<rom>"`, or the arguments the player typed with `{rom}` in them
+  (`args.rs`, which quotes paths by the C runtime's rules).
+- **Starting.** `launch/mod.rs` starts the emulator's exe with the arguments, in the emulator's folder, after checking
+  that the game's file is still there. Each profile passes the emulator's own full-screen and "exit when the game
+  ends" arguments, so the game's window covers the screen and the handover takes it. The watch counts the exe Lamplit
+  started and what came from it as the game, as for any game outside a store, never the emulator's folder.
+- **Art.** An emulated game's name never goes to Steam's store search. `library/retro_art.rs` takes RetroArch's own
+  thumbnails first, then the files downloaded before, then, while Find art online is on, libretro's thumbnail server
+  and libretro's copies of the same files on GitHub. The box art is the cover, the in-game snap (else the title
+  screen) the background.
+- The emulator's own folder is not a game: the scan for games outside any store leaves it out.
+
 ## How a launch works
 
 1. The page calls `launch_start` with the game's id and shows the starting screen.
@@ -313,7 +349,11 @@ session; the existing Try anyway action remains available. [Sources and Windows 
      and once it goes, the one before it again. While it offers one, the starting screen keeps the keyboard, so Enter
      and Escape reach Show it and Cancel. With none left, the line says the window has closed, and Cross goes back to
      a store app that may still need the player. Only the player gives such a window the screen. After the game has
-     run 12 seconds with only small windows of its own, the front one gets the screen.
+     run 12 seconds with only small windows of its own, the front one gets the screen. A game added by hand and an
+     emulated game don't wait for that: any window of the game's that answers Windows for half a second is up, also
+     one that doesn't cover the screen, since what Lamplit started is the game (an emulator or a game in a window) or
+     its own launcher. A window that doesn't answer in time still gets the screen after the 12 seconds. A game found
+     outside any store waits as a store's game does: it is mostly a PC game with a splash.
    - For a game outside any store, added by hand or found (Windows' game list may name an exe in Downloads, which then
      counts as its folder), the game's processes are the exe Lamplit started (for a script, the cmd.exe that runs it)
      and every process that came from it, wherever it runs from, leaving out Windows' own helpers (a shell, a console
@@ -469,6 +509,11 @@ message is written for the player, and the page shows it.
 | `library_set_favourite`, `library_set_hidden` | `id`, `on` | Every game, after the change |
 | `library_captures` | `id` | Up to 60 `{ path, taken, source }` screenshots, newest first; `path` is an asset URL, `taken` an ISO UTC file timestamp, `source` is `steam`, `gamebar` or `nvidia` |
 | `library_details` | `id` | `{ appid, description, developers, publishers, released, genres, screenshots, trailer }`, or `null` when no Steam match is known or Find art online is off |
+| `emulators_state` | | `{ found: [{ key, name, exe, games, on }], added: [{ id, name, exe, folder, extensions, args, games }] }` |
+| `emulators_set` | `key`, `on` | The same, after the switch; a scan follows and its `games` event brings the games |
+| `emulators_extensions` | `folder` | `[{ extension, files }]`: the types of file in the folder and below, most files first |
+| `emulators_add` | `exe`, `folder`, `extensions`, `args` | The same as `emulators_state`, with the new emulator; a scan follows |
+| `emulators_remove` | `id` | The same as `emulators_state`, without it; a scan follows |
 | `launch_start` | `id` | Nothing; `launch-step` and `play` events follow |
 | `launch_anyway` | | Nothing; the launch goes ahead without a confirmed sign-in |
 | `launch_cancel` | | Nothing |

@@ -4,7 +4,7 @@
 // count. Any other window that stays may need the player (a launcher with a Play button, a sign-in, a licence
 // question), so the starting screen points at it, and the player decides. Once the game has run a while with only
 // windows of its own that don't cover the screen, the front one gets the screen: a launcher, or a game that runs in a
-// window.
+// window. A game added by hand or an emulated game doesn't wait for that: see `Handover::windowed`.
 
 use crate::win::window::Rect;
 use std::cmp::Reverse;
@@ -31,7 +31,8 @@ pub struct Seen {
     /// question.
     pub own: bool,
     pub covers: bool,
-    /// It answered Windows, so its thread reads its messages and draws.
+    /// It answered Windows, so its thread reads its messages and draws. Asked only of a window that may get the screen
+    /// once it is up (see `Handover::windowed`).
     pub answers: bool,
 }
 
@@ -57,14 +58,28 @@ pub struct Handover {
     /// The window the starting screen offers to show.
     offered: Option<isize>,
     running_since: Option<Instant>,
+    /// Any window of the game's gets the screen once it is up, also one that doesn't cover the screen. For a game added
+    /// by hand or an emulated game: what Lamplit started is the game, so its window is the game in a window (an
+    /// emulator, an old game) or its own launcher, and the player wants it now. Kept behind the starting screen until
+    /// SETTLE, an emulator added by hand sat hidden for 12 s on 2026-11-28, and the starting screen took the keyboard
+    /// back from it, also after an Alt+Tab. A store's game, and a PC game found outside any store, covers the screen,
+    /// and a small window of its own is mostly a splash.
+    windowed: bool,
 }
 
 impl Handover {
+    /// The handover of a launch; `windowed`: of a game added by hand or an emulated game (see `Handover::windowed`).
+    pub fn new(windowed: bool) -> Self {
+        Handover { windowed, ..Self::default() }
+    }
+
     /// One look at the windows, front first. `game_runs`: the game's processes run.
     pub fn poll(&mut self, windows: &[Seen], game_runs: bool, now: Instant) -> Next {
-        // The game's window over the screen, which gets it once it draws.
+        // The game's window over the screen, and the game's window that gets the screen once it draws: that one, or
+        // any for a game in a window.
+        let windowed = self.windowed;
         let over = |w: &Seen| w.game && w.covers;
-        let up = |w: &Seen| over(w) && w.answers;
+        let up = |w: &Seen| w.game && (w.covers || windowed) && w.answers;
         self.first_seen.retain(|id, _| windows.iter().any(|w| w.id == *id));
         self.covering_since.retain(|id, _| windows.iter().any(|w| w.id == *id && up(w)));
         self.running_since = if game_runs { Some(self.running_since.unwrap_or(now)) } else { None };
@@ -75,7 +90,7 @@ impl Handover {
             }
         }
         // Only windows that don't cover the screen: one that does gets it once it draws, however long that takes, and
-        // a splash next to it doesn't.
+        // a splash next to it doesn't. A game in a window whose window never answered in time gets it here too.
         if self.running_since.is_some_and(|t| now - t >= SETTLE)
             && !windows.iter().any(over)
             && let Some(w) = windows.iter().find(|w| w.game && !w.covers)
@@ -180,6 +195,26 @@ mod tests {
         let (t0, mut h) = (Instant::now(), Handover::default());
         let found = run(&mut h, t0, (0.0, 14.0), |t| (vec![seen(SPLASH, true, false)], t >= 1.0));
         assert_eq!(found, [(5.0, Next::Hint { id: SPLASH, own: true }), (13.0, Next::HandOver(SPLASH))]);
+    }
+
+    #[test]
+    fn a_game_outside_any_store_in_a_window_gets_the_screen_once_it_is_up() {
+        // An emulator added by hand, as PPSSPP on 2026-11-28: its window opened half a second after Play, a third of
+        // the screen, and stayed behind the starting screen until 12 s.
+        let (t0, mut h) = (Instant::now(), Handover::new(true));
+        let found = run(&mut h, t0, (0.0, 14.0), |t| {
+            (if t < 0.5 { Vec::new() } else { vec![Seen { answers: t >= 1.0, ..seen(GAME, true, false) }] }, true)
+        });
+        assert_eq!(found, [(1.5, Next::HandOver(GAME))], "the player would see the starting screen, not the game");
+    }
+
+    #[test]
+    fn a_game_in_a_window_that_never_answers_in_time_still_gets_the_screen_after_a_while() {
+        // Its thread busy loading: it doesn't answer Windows within 100 ms. The player is pointed at it, and it gets
+        // the screen when the game has run 12 s, as before a game added by hand got its window at once.
+        let (t0, mut h) = (Instant::now(), Handover::new(true));
+        let found = run(&mut h, t0, (0.0, 14.0), |_| (vec![Seen { answers: false, ..seen(GAME, true, false) }], true));
+        assert_eq!(found, [(5.0, Next::Hint { id: GAME, own: true }), (12.0, Next::HandOver(GAME))]);
     }
 
     #[test]

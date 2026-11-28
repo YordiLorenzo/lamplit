@@ -1,0 +1,22 @@
+{
+  "found": [
+    {
+      "key": "retroarch",
+      "name": "RetroArch",
+      "exe": "C:\\RetroArch-Win64\\retroarch.exe",
+      "games": 12,
+      "on": true
+    }
+  ],
+  "added": [
+    {
+      "id": "user-1a2b3c4d",
+      "name": "My Emu",
+      "exe": "D:\\Emulators\\My Emu\\myemu.exe",
+      "folder": "D:\\ROMs\\N64",
+      "extensions": ["z64"],
+      "args": "--fullscreen {rom}",
+      "games": 3
+    }
+  ]
+}

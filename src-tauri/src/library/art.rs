@@ -1,10 +1,13 @@
 // Cover, hero and logo art. Steam's own library cache first, then Steam's public store (no key needed) while the
 // player lets Lamplit find art online. Games from other stores are matched to their Steam page by name
 // (name_match.rs), so their names go to Steam's store search. The player can choose another app's art, or none, in
-// Change art, and give a game files of their own, which show in place of Steam's (own_art.rs). Downloads and lookups are cached in the data folder (art\<appid>\ and art.json).
+// Change art, and give a game files of their own, which show in place of Steam's (own_art.rs). Downloads and lookups
+// are cached in the data folder (art\<appid>\ and art.json). An emulated game's name never goes to Steam: its art is
+// RetroArch's thumbnails and libretro's (retro_art.rs), unless the player chose a Steam app's art, or none, in Change
+// art.
 
 use super::{Art, ArtChoice, Game};
-use super::{name_match, own_art};
+use super::{name_match, own_art, retro_art};
 use crate::data::{self, data_dir};
 use crate::error::{Error, Result};
 use crate::events::{self, Event};
@@ -18,7 +21,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 
 /// How long a name that matched nothing, or art the store didn't have, waits before Lamplit asks again.
-const RETRY_SECS: u64 = 7 * 86_400;
+pub(super) const RETRY_SECS: u64 = 7 * 86_400;
 const CDN: &str = "https://shared.steamstatic.com/store_item_assets/";
 /// The most appids one GetItems call asks about. They travel in the URL, which servers cap at about 8 KB.
 const ITEMS_PER_CALL: usize = 50;
@@ -59,14 +62,18 @@ fn steam_library_cache() -> Option<PathBuf> {
     steam::path().map(|root| root.join(r"appcache\librarycache"))
 }
 
-/// Lets the page load files from the two folders art comes from. tauri.conf.json gives the asset protocol no
-/// folder at all; captures.rs opens only the capture folders a game's menu needs. Runs with every scan, so a Steam
-/// installed while Lamplit runs is covered too.
-pub fn open_folders_to_page(app: &AppHandle) -> tauri::Result<()> {
+/// Lets the page load files from the folders art comes from: Lamplit's downloads, Steam's cache and the RetroArch
+/// thumbnail folders `games` use. tauri.conf.json gives the asset protocol no folder at all; captures.rs opens only
+/// the capture folders a game's menu needs. Runs with every scan, so a Steam installed while Lamplit runs, or a
+/// RetroArch playlist added, is covered too.
+pub fn open_folders_to_page(app: &AppHandle, games: &[Game]) -> tauri::Result<()> {
     let scope = app.asset_protocol_scope();
     scope.allow_directory(downloads(), true)?;
     if let Some(cache) = steam_library_cache() {
         scope.allow_directory(cache, true)?;
+    }
+    for folder in retro_art::retroarch_folders(games) {
+        scope.allow_directory(folder, false)?;
     }
     Ok(())
 }
@@ -126,15 +133,22 @@ fn complete(art: &Art) -> bool {
 
 /// Art already on disk, without touching the network, so the list shows at once.
 pub fn from_disk(games: &mut [Game]) {
-    let (db, cache) = (load(), steam_library_cache());
+    let (db, cache, libretro) = (load(), steam_library_cache(), retro_art::root());
     for g in games {
-        let known = g.steam_appid.or_else(|| db.lookups.get(&g.id).and_then(|l| l.appid));
-        let steam = match shown_appid(g, known) {
-            Some(appid) => local(cache.as_deref(), appid),
-            None => Art::default(),
-        };
-        g.art = own_art::over(steam, &g.own_art);
+        g.art = on_disk(g, &db, cache.as_deref(), &libretro);
     }
+}
+
+/// The art on disk `g` shows, with Steam's library cache in `cache` and libretro's downloads in `libretro`: an
+/// emulated game's own (retro_art.rs), else Steam's for the app it shows, under the player's own files.
+fn on_disk(g: &Game, db: &Db, cache: Option<&Path>, libretro: &Path) -> Art {
+    let found = if let Some(key) = retro_art::key(g) {
+        retro_art::on_disk(libretro, key)
+    } else {
+        let known = g.steam_appid.or_else(|| db.lookups.get(&g.id).and_then(|l| l.appid));
+        shown_appid(g, known).map(|appid| local(cache, appid)).unwrap_or_default()
+    };
+    own_art::over(found, &g.own_art)
 }
 
 /// The Steam app whose art `g` shows: the one the player chose, none if they chose no art, else `known` (the game's
@@ -155,8 +169,14 @@ pub(super) fn details_appid(g: &Game) -> Option<u32> {
     g.steam_appid.or_else(|| load().lookups.get(&g.id).and_then(|l| l.appid))
 }
 
-/// Fetches the art still missing from Steam's store, and puts it in the library and tells the page, game by game.
+/// Fetches the art still missing from Steam's store, then the emulated games' from libretro (retro_art.rs), and puts
+/// it in the library and tells the page, game by game.
 pub fn fetch_missing(app: &AppHandle, games: &[Game]) {
+    fetch_from_steam(app, games);
+    retro_art::fetch_in_background(app, games);
+}
+
+fn fetch_from_steam(app: &AppHandle, games: &[Game]) {
     let mut store = SteamStore::new(app);
     let mut db = load();
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -196,6 +216,11 @@ fn appids_for(games: &[Game], db: &mut Db, store: &mut SteamStore, now: u64) -> 
     for g in games {
         if g.art_choice.is_some() {
             appids.push(shown_appid(g, None));
+            continue;
+        }
+        // Retro titles match the wrong apps on Steam's store, so an emulated game's name never goes there.
+        if g.emulator.is_some() {
+            appids.push(None);
             continue;
         }
         let known = db.lookups.get(&g.id).filter(|l| l.appid.is_some() || now.saturating_sub(l.at) < RETRY_SECS);
@@ -398,19 +423,34 @@ pub(super) struct SteamStore {
     offline: bool,
 }
 
+/// The settings of the agents that fetch art: timeouts and Lamplit's user agent.
+pub(super) fn agent_config() -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
+    ureq::Agent::config_builder()
+        // Reaching an art server takes well under a second on a working network.
+        .timeout_resolve(Some(Duration::from_secs(10)))
+        .timeout_connect(Some(Duration::from_secs(10)))
+        // A large image may take minutes while Steam downloads a game at full speed; one that sends nothing for
+        // 20 s has stalled.
+        .timeout_per_read(Some(Duration::from_secs(20)))
+        .timeout_global(Some(Duration::from_mins(5)))
+        .user_agent(concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION")))
+}
+
+/// A JPEG or PNG at `url`, Ok(None) when the server has no such file.
+pub(super) fn image(agent: &ureq::Agent, url: &str) -> Result<Option<Vec<u8>>, ureq::Error> {
+    let mut resp = match agent.get(url).call() {
+        Ok(r) => r,
+        Err(ureq::Error::StatusCode(404 | 403 | 410)) => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let bytes = resp.body_mut().with_config().limit(25 * 1024 * 1024).read_to_vec()?;
+    let image = bytes.starts_with(&[0xFF, 0xD8]) || bytes.starts_with(&[0x89, b'P', b'N', b'G']);
+    Ok(image.then_some(bytes))
+}
+
 impl SteamStore {
     pub(super) fn new(app: &AppHandle) -> Self {
-        let agent = ureq::Agent::config_builder()
-            // Reaching Steam takes well under a second on a working network.
-            .timeout_resolve(Some(Duration::from_secs(10)))
-            .timeout_connect(Some(Duration::from_secs(10)))
-            // A large image may take minutes while Steam downloads a game at full speed; one that sends nothing for
-            // 20 s has stalled.
-            .timeout_per_read(Some(Duration::from_secs(20)))
-            .timeout_global(Some(Duration::from_mins(5)))
-            .user_agent(concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .into();
+        let agent = agent_config().build().into();
         SteamStore { app: app.clone(), agent, country: steam::store_country(), offline: false }
     }
 
@@ -498,19 +538,13 @@ impl SteamStore {
 
     /// A JPEG or PNG, Ok(None) when the store has no such file.
     pub(super) fn image(&self, url: &str) -> Result<Option<Vec<u8>>, ureq::Error> {
-        let mut resp = match self.agent.get(url).call() {
-            Ok(r) => r,
-            Err(ureq::Error::StatusCode(404 | 403 | 410)) => return Ok(None),
-            Err(e) => return Err(e),
-        };
-        let bytes = resp.body_mut().with_config().limit(25 * 1024 * 1024).read_to_vec()?;
-        let image = bytes.starts_with(&[0xFF, 0xD8]) || bytes.starts_with(&[0x89, b'P', b'N', b'G']);
-        Ok(image.then_some(bytes))
+        image(&self.agent, url)
     }
 }
 
-/// The request never reached Steam: no network, no DNS, or no connection. Every other error concerns one request.
-fn unreachable(e: &ureq::Error) -> bool {
+/// The request never reached the server: no network, no DNS, or no connection. Every other error concerns one
+/// request.
+pub(super) fn unreachable(e: &ureq::Error) -> bool {
     use std::io::ErrorKind;
     match e {
         ureq::Error::HostNotFound | ureq::Error::ConnectionFailed => true,
@@ -563,6 +597,46 @@ mod tests {
         g.own_art.logo = Some("logo.png".into());
         from_disk(std::slice::from_mut(&mut g));
         assert_eq!(g.art, Art { logo: Some("logo.png".into()), ..Art::default() });
+    }
+
+    #[test]
+    fn an_emulated_game_shows_retroarchs_art_unless_the_player_chose_other() {
+        use crate::stores::emulators::tests::{put, scratch};
+        use crate::stores::emulators::{ArtKey, Emulated};
+        let root = scratch("art-emulated");
+        let (cache, libretro) = (root.join("librarycache"), root.join("libretro"));
+        let local = root.join(r"RetroArch\thumbnails\Sega - Mega Drive - Genesis");
+        let shown = |p: PathBuf| Some(p.to_string_lossy().into_owned());
+        let boxart = put(&local.join(r"Named_Boxarts\Racer (USA).png"), "png");
+        let snap = put(&local.join(r"Named_Snaps\Racer (USA).png"), "png");
+        // An app id no real Steam app has, so Lamplit's own downloads on this PC can't count.
+        let appid = 4_000_000_007_u32;
+        let steam = Art {
+            portrait: shown(put(&cache.join(format!(r"{appid}\library_600x900_2x.jpg")), "jpg")),
+            hero: shown(put(&cache.join(format!(r"{appid}\library_hero.jpg")), "jpg")),
+            logo: shown(put(&cache.join(format!(r"{appid}\logo.png")), "png")),
+        };
+        let mut g = Game::new("emu:x".into(), "Racer".into(), None, PathBuf::new(), Launch::Uri(String::new()));
+        let key = ArtKey {
+            systems: vec!["Sega - Mega Drive - Genesis".into()],
+            names: vec!["Racer (USA)".into()],
+            local: Some(local),
+        };
+        g.emulator = Some(Emulated { key: "retroarch".into(), name: "RetroArch".into(), platform: None, art: key });
+        // Even with a Steam app id of its own (negative control: a game outside any emulator would show Steam's).
+        g.steam_appid = Some(appid);
+        let db = Db::default();
+        let retroarch = Art { portrait: shown(boxart), hero: shown(snap), logo: None };
+        assert_eq!(on_disk(&g, &db, Some(&cache), &libretro), retroarch);
+        assert_eq!(on_disk(&Game { emulator: None, ..g.clone() }, &db, Some(&cache), &libretro), steam);
+        g.art_choice = Some(ArtChoice::Steam(appid));
+        assert_eq!(on_disk(&g, &db, Some(&cache), &libretro), steam, "a chosen Steam app shows its art");
+        g.art_choice = Some(ArtChoice::None);
+        assert_eq!(on_disk(&g, &db, Some(&cache), &libretro), Art::default(), "no art");
+        g.art_choice = None;
+        g.own_art.portrait = Some("mine.png".into());
+        assert_eq!(on_disk(&g, &db, Some(&cache), &libretro), Art { portrait: Some("mine.png".into()), ..retroarch });
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

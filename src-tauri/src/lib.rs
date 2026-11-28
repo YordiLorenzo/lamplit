@@ -127,6 +127,11 @@ pub fn run() {
             commands::library_browse,
             commands::library_add_game,
             commands::library_remove_game,
+            commands::emulators_state,
+            commands::emulators_set,
+            commands::emulators_extensions,
+            commands::emulators_add,
+            commands::emulators_remove,
             commands::launch_start,
             commands::launch_anyway,
             commands::launch_cancel,
@@ -182,22 +187,7 @@ pub fn run() {
             commands::dock_home_drawn,
             commands::dock_close_game,
         ])
-        .setup(|app| {
-            log::info!("Lamplit {} starting", env!("CARGO_PKG_VERSION"));
-            launch::window::remember_lamplit(app.handle())?;
-            app.manage(prefs::load());
-            app.manage(devices::accessories::load_sound_routing());
-            app.manage(library::UserData::load());
-            library::scan(app.handle());
-            // The headset before the controllers: a controller's thread reads the headset's state.
-            devices::headset::start(app.handle().clone());
-            devices::pad::start(app.handle().clone());
-            dock::start(app.handle());
-            upkeep(app.handle().clone());
-            updates::start(app.handle().clone());
-            stores::steam::guard_big_picture(app.handle().clone());
-            Ok(())
-        })
+        .setup(start)
         .build(tauri::generate_context!())
         .expect("Lamplit failed to start")
         .run(|app, event| {
@@ -205,6 +195,25 @@ pub fn run() {
                 dock::fold(app, true);
             }
         });
+}
+
+/// Tauri's setup, once the window is made: the state read from the data folder, the first scan and the threads.
+fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    log::info!("Lamplit {} starting", env!("CARGO_PKG_VERSION"));
+    launch::window::remember_lamplit(app.handle())?;
+    app.manage(prefs::load());
+    app.manage(devices::accessories::load_sound_routing());
+    app.manage(library::UserData::load());
+    app.manage(stores::emulators::custom::Emulators::load());
+    library::scan(app.handle());
+    // The headset before the controllers: a controller's thread reads the headset's state.
+    devices::headset::start(app.handle().clone());
+    devices::pad::start(app.handle().clone());
+    dock::start(app.handle());
+    upkeep(app.handle().clone());
+    updates::start(app.handle().clone());
+    stores::steam::guard_big_picture(app.handle().clone());
+    Ok(())
 }
 
 /// Every 10 s: Steam kept in line whenever it runs, and quiet-mode changes that had to wait (for Steam to start, or

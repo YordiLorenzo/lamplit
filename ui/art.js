@@ -10,7 +10,7 @@ import { clickedRow, drawRows, folderRows } from './folders.js';
 import { showHints, toast } from './hints.js';
 import { clickable, moveKey, nameField, pressKey, setText } from './keyboard.js';
 import { face, showSheet } from './lift.js';
-import { backToMenu, coverLook, setGames } from './library.js';
+import { backToMenu, coverLook, lookOf, setGames } from './library.js';
 import { nearest } from './logic.js';
 import { sfx } from './sounds.js';
 import { byId, els, state } from './state.js';
@@ -231,7 +231,7 @@ function preview() {
   const match = !art.editing && art.found?.find((c) => art.focus === `app:${c.appid}`);
   if (match) face(coverLook(g.name, match.portrait));
   else if (!art.editing && art.focus === 'none') face(coverLook(g.name, null));
-  else face(coverLook(g.name, g.art.portrait));
+  else face(lookOf(g));
 }
 
 /** @param {'up' | 'down' | 'left' | 'right'} dir */

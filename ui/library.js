@@ -8,7 +8,7 @@ import { finishHint, showHints, toast } from './hints.js';
 import { hold, holdRing, letGo } from './hold.js';
 import { backToGame } from './launch.js';
 import { face, lift, lower, settle, showSheet } from './lift.js';
-import { accentOf, detailChoices, folderParts, lightOf, metaParts, narrowed, playTimeText, playedText, rowOf, storeWarning, words } from './logic.js';
+import { accentOf, boxLook, detailChoices, folderParts, lightOf, metaParts, narrowed, pillText, playTimeText, playedText, rowOf, storeWarning, words } from './logic.js';
 import { reduced } from './morph.js';
 import { stageChanged } from './veil.js';
 import { sfx } from './sounds.js';
@@ -138,8 +138,9 @@ export function showInfo() {
   els.info.classList.toggle('off', !g);
   if (!g) return showHints();
   setLogo(g);
-  // The pill shows the store's logo and key, which the stylesheet upper-cases: STEAM, EPIC, and PC outside any store.
-  els.store.replaceChildren(...withStoreLogo(g.store, g.store ?? 'pc'));
+  // The pill shows the store's logo and key, which the stylesheet upper-cases: STEAM, EPIC; an emulated game's
+  // platform; and PC for any other game.
+  els.store.replaceChildren(...withStoreLogo(g.store, pillText(g)));
   const warning = storeWarning(g, state.stores);
   els.note.textContent = state.running === g.id ? 'Playing' : warning ?? g.note ?? '';
   els.note.classList.toggle('warn', state.running !== g.id && !!warning);
@@ -171,8 +172,12 @@ export function openDetails() {
   state.mode = 'details';
   readCaptures();
   showSheet('menu');
-  lift(g.id, restingCover(), coverLook(g.name, g.art.portrait));
+  lift(g.id, restingCover(), lookOf(g));
   layout();
+  // A long store or platform ("Nintendo Entertainment System · RetroArch") takes a line of its own rather than cut
+  // off when the game was played.
+  els.dMeta.classList.remove('two');
+  els.dMeta.classList.toggle('two', els.dMeta.scrollWidth > els.dMeta.clientWidth);
   sfx.open();
   showHints();
 }
@@ -197,7 +202,7 @@ export function backToMenu() {
   const g = focused();
   closeFaces();
   showSheet('menu');
-  face(coverLook(g.name, g.art.portrait));
+  face(lookOf(g));
   renderChoices();
   showHints();
 }
@@ -382,19 +387,80 @@ function newCover(name) {
 
 /**
  * A cover's look: its portrait, or the game's name on colours of its own. The row and the lifted card both draw it.
- * @param {string} name @param {string | null} portrait
+ * An emulated game's (`box`) is the box of its game: a wide one shows whole over a fill once it has been read
+ * (logic.js boxLook), and fills the cover as any art until then.
+ * @param {string} name @param {string | null} portrait @param {boolean} [box]
  * @returns {import('./lift.js').Look}
  */
-export function coverLook(name, portrait) {
+export function coverLook(name, portrait, box = false) {
   const url = fileUrl(portrait);
-  return { image: url ? `url("${url}")` : coverFallback(name), art: !!url, name };
+  if (!url) return { image: coverFallback(name), art: false, name, boxed: false };
+  const read = box ? boxOf(url) : null;
+  return read?.boxed
+    ? { image: `url("${url}"), ${read.fill}`, art: true, name, boxed: true }
+    : { image: `url("${url}")`, art: true, name, boxed: false };
+}
+
+/** A game's own cover. @param {Game} g */
+export const lookOf = (g) => coverLook(g.name, g.art.portrait, !!g.emulator);
+
+/**
+ * The boxes read so far, by art URL, with how each shows (logic.js boxLook); null while it is read.
+ * @type {Map<string, { boxed: boolean, fill: string } | null>}
+ */
+const boxes = new Map();
+/** Boxes are read one after another: a library of emulated games would otherwise decode every box at once at start. */
+let reading = Promise.resolve();
+
+/** How the box at `url` shows, once read; the covers and the card showing it are drawn again then. @param {string} url */
+function boxOf(url) {
+  if (!boxes.has(url)) {
+    boxes.set(url, null);
+    reading = reading
+      .then(() => readBox(url))
+      .then(
+        (box) => {
+          boxes.set(url, box);
+          if (box.boxed) boxRead(url);
+        },
+        () => {
+          boxes.set(url, { boxed: false, fill: '' });
+        }
+      );
+  }
+  return boxes.get(url);
+}
+
+/**
+ * The box's shape, and its edges' colours from a copy 8 pixels square, decoded off the main thread as the accent is
+ * (sampleAccent).
+ * @param {string} url
+ */
+async function readBox(url) {
+  const box = await createImageBitmap(await (await fetch(url)).blob());
+  const ratio = box.width / box.height;
+  const small = await createImageBitmap(box, { resizeWidth: 8, resizeHeight: 8, resizeQuality: 'medium' });
+  box.close();
+  const canvas = Object.assign(document.createElement('canvas'), { width: 8, height: 8 });
+  const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { willReadFrequently: true }));
+  ctx.drawImage(small, 0, 0);
+  small.close();
+  return boxLook(ctx.getImageData(0, 0, 8, 8).data, 8, 8, ratio);
+}
+
+/** A wide box was read: the covers and the lifted card that show it show it whole. @param {string} url */
+function boxRead(url) {
+  for (const g of state.all) if (g.emulator && fileUrl(g.art.portrait) === url) paintCover(g);
+  const lifted = state.lifted ? byId(state.lifted) : null;
+  if (lifted?.emulator && !state.art.open && fileUrl(lifted.art.portrait) === url) face(lookOf(lifted), false);
 }
 
 /** @param {Shown} g */
 export function paintCover(g) {
-  const look = coverLook(g.name, g.art.portrait);
+  const look = lookOf(g);
   g.el.style.backgroundImage = look.image;
   g.el.classList.toggle('has-art', look.art);
+  g.el.classList.toggle('boxed', look.boxed);
   g.el.classList.toggle('playing', state.running === g.id);
 }
 
@@ -508,7 +574,8 @@ function showFilters() {
   /** @type {Node[]} */
   const parts = [];
   if (words(query).length) parts.push(pill('query', icon('i-search'), query.trim()));
-  if (store) parts.push(pill('', ...withStoreLogo(store === 'pc' ? null : store, store)));
+  if (store === 'emulators') parts.push(pill('', icon('i-emulator'), store));
+  else if (store) parts.push(pill('', ...withStoreLogo(store === 'pc' ? null : store, store)));
   if (sort === 'name') parts.push(pill('quiet', 'A to Z'));
   if (narrowed(state.find)) parts.push(document.createTextNode(rowCount()));
   // A message about a game stands after them (hints.js toast).
@@ -543,5 +610,5 @@ export function onArt({ id, art }) {
   if (focused() !== g) return;
   showInfo();
   // Change art previews on the card what it would show, and puts the game's own art back when it closes.
-  if (state.lifted === id && !state.art.open) face(coverLook(g.name, art.portrait));
+  if (state.lifted === id && !state.art.open) face(lookOf(g));
 }

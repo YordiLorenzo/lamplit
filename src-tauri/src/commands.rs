@@ -14,6 +14,7 @@ use crate::launch::{self, Launcher};
 use crate::library::{self, ArtChoice, ArtKind, Details, Game, Library};
 use crate::prefs::{self, Prefs};
 use crate::report;
+use crate::stores::emulators::custom as emulators;
 use crate::stores::steam::devtools;
 use crate::stores::{self, Store};
 use crate::system::{overlay, power, quiet, restore, setup, startup};
@@ -112,6 +113,50 @@ pub async fn library_add_game(app: AppHandle, exe: String, name: String) -> Resu
 #[tauri::command]
 pub async fn library_remove_game(app: AppHandle, id: String) -> Result<Vec<Game>> {
     blocking(move || library::remove_game(&app, &id)).await?
+}
+
+/// Settings > Emulators: the emulators found, with their games and switches, and those added by hand.
+#[tauri::command]
+pub async fn emulators_state(app: AppHandle) -> Result<emulators::State> {
+    blocking(move || library::emulators_state(&app)).await
+}
+
+/// Switches the emulator `key` on (its games are listed) or off. Returns Settings > Emulators; the games follow.
+#[tauri::command]
+pub async fn emulators_set(app: AppHandle, key: String, on: bool) -> Result<emulators::State> {
+    blocking(move || {
+        library::change_emulators(&app, |s| {
+            emulators::set_on(s, &key, on);
+            Ok(())
+        })
+    })
+    .await?
+}
+
+/// The types of file in a folder of games, for Add an emulator's checklist.
+#[tauri::command]
+pub async fn emulators_extensions(folder: String) -> Result<Vec<emulators::Extension>> {
+    blocking(move || emulators::extensions(std::path::Path::new(&folder))).await?
+}
+
+/// Adds an emulator by hand: its exe, a folder of games, the types of file to list, and arguments with `{rom}` (or
+/// none). Returns Settings > Emulators; the games follow.
+#[tauri::command]
+pub async fn emulators_add(
+    app: AppHandle,
+    exe: String,
+    folder: String,
+    extensions: Vec<String>,
+    args: String,
+) -> Result<emulators::State> {
+    let added = emulators::Added { exe: exe.into(), folder: folder.into(), extensions, args };
+    blocking(move || library::change_emulators(&app, |s| emulators::add(s, added))).await?
+}
+
+/// Takes an emulator added by hand away again, with its games. Returns Settings > Emulators.
+#[tauri::command]
+pub async fn emulators_remove(app: AppHandle, id: String) -> Result<emulators::State> {
+    blocking(move || library::change_emulators(&app, |s| emulators::remove(s, &id))).await?
 }
 
 /// Starts the launch checks; the page follows them through `launch-step` and `play` events.

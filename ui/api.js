@@ -55,7 +55,42 @@ const tauri = /** @type {any} */ (window).__TAURI__;
  * @property {OwnArt} own_art
  * @property {boolean} manual  added by hand, so it can be removed again
  * @property {StoreKey[]} requires  store apps that must run and be signed in for the game
+ * @property {Emulator | null} emulator  the emulator that starts it; its `dir` is then the game's file
  */
+
+/**
+ * The emulator that starts a game, and the game's platform when Lamplit knows it.
+ * @typedef {object} Emulator
+ * @property {string} key  e.g. "retroarch", or "user-1a2b3c4d" for one added by hand
+ * @property {string} name  e.g. "PCSX2"
+ * @property {string | null} platform  e.g. "PlayStation 2"
+ */
+
+/**
+ * An emulator Lamplit found on the PC, for Settings > Emulators.
+ * @typedef {object} FoundEmulator
+ * @property {string} key
+ * @property {string} name
+ * @property {string} exe
+ * @property {number} games  the games it keeps, also while it is off
+ * @property {boolean} on  its games are in the library
+ */
+
+/**
+ * An emulator the player added by hand (Add an emulator).
+ * @typedef {object} AddedEmulator
+ * @property {string} id
+ * @property {string} name
+ * @property {string} exe
+ * @property {string} folder  its folder of games, read with the folders inside it
+ * @property {string[]} extensions  the file types it lists, lower case without the dot
+ * @property {string} args  with {rom} for the game; empty for the game's file alone
+ * @property {number} games
+ */
+
+/** What Settings > Emulators shows. @typedef {{ found: FoundEmulator[], added: AddedEmulator[] }} EmulatorsState */
+
+/** A type of file in a folder of games, and how many files of it there are. @typedef {{ extension: string, files: number }} Extension */
 
 /**
  * A match on Steam's store for Change art, with its cover when Steam has one.
@@ -100,6 +135,7 @@ const tauri = /** @type {any} */ (window).__TAURI__;
  * @property {string} path
  * @property {'drive' | 'folder' | 'exe' | 'script' | 'picture' | 'video'} kind  a script is a .bat or .cmd file
  * @property {string | null} title  for an exe or a script, the name its game would get
+ * @property {string} [emulator]  for the exe of an emulator Lamplit knows, its name
  */
 
 /**
@@ -346,6 +382,22 @@ export const libraryBrowse = (path, art) => call('library_browse', { path, art }
 export const libraryAddGame = (exe, name) => call('library_add_game', { exe, name });
 /** A game added by hand leaves the library. @param {string} id @returns {Promise<Game[]>} every game */
 export const libraryRemoveGame = (id) => call('library_remove_game', { id });
+// The three emulator commands that change something answer with Settings > Emulators at once; a rescan follows, and
+// its games event brings the games and their counts.
+/** @returns {Promise<EmulatorsState>} */
+export const emulatorsState = () => call('emulators_state');
+/** Lists a found emulator's games, or leaves them out. @param {string} key @param {boolean} on @returns {Promise<EmulatorsState>} */
+export const emulatorsSet = (key, on) => call('emulators_set', { key, on });
+/** The types of file in a folder of games and below it. @param {string} folder @returns {Promise<Extension[]>} most files first */
+export const emulatorsExtensions = (folder) => call('emulators_extensions', { folder });
+/**
+ * Adds an emulator by hand.
+ * @param {string} exe @param {string} folder @param {string[]} extensions  without the dot
+ * @param {string} args  with {rom} for the game, or empty @returns {Promise<EmulatorsState>}
+ */
+export const emulatorsAdd = (exe, folder, extensions, args) => call('emulators_add', { exe, folder, extensions, args });
+/** An emulator added by hand leaves Lamplit, with its games. @param {string} id @returns {Promise<EmulatorsState>} */
+export const emulatorsRemove = (id) => call('emulators_remove', { id });
 /** Starts the launch checks, which report through onLaunchStep and onPlay. @param {string} id @returns {Promise<void>} */
 export const launchStart = (id) => call('launch_start', { id });
 /** @returns {Promise<void>} */

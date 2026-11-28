@@ -345,6 +345,10 @@ fn not_opened(file: &OsStr, code: isize) -> Error {
 /// Opens the game. For a game started from its exe or script, returns the process that started, kept open, which may
 /// start the game proper and end before the watcher first looks.
 fn open_game(game: &Game) -> Result<Option<Held>> {
+    // Started without its game, an emulator would show an error, or its own menu.
+    if game.emulator.is_some() && !crate::stores::emulators::on_disk(&game.dir) {
+        return Err(Error::Player(format!("{} isn't there any more.", game.dir.display())));
+    }
     let started = match &game.launch {
         Launch::Uri(_) => shell_open(&game.launch, None).map(|()| None),
         Launch::Exe(script) if is_script(script) => start_script(script),

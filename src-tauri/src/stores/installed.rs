@@ -66,7 +66,7 @@ fn installed_programs() -> Vec<Program> {
             let exe = key
                 .get_value::<String, _>("DisplayIcon")
                 .ok()
-                .map(|icon| PathBuf::from(icon.rsplit_once(',').map_or(icon.as_str(), |(p, _)| p).trim_matches('"')))
+                .map(|icon| icon_file(&icon))
                 .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) && p.is_file());
             let folder = key
                 .get_value::<String, _>("InstallLocation")
@@ -78,6 +78,15 @@ fn installed_programs() -> Vec<Program> {
         }
     }
     out
+}
+
+/// The file of a DisplayIcon value: the file, then a `,` and the icon's index when the file holds several. The index
+/// may be left out (Inno Setup: https://jrsoftware.org/ishelp/topic_setup_uninstalldisplayicon.htm), so a comma in
+/// the path stays.
+fn icon_file(value: &str) -> PathBuf {
+    let file =
+        value.rsplit_once(',').filter(|(_, index)| index.trim().parse::<i32>().is_ok()).map_or(value, |(f, _)| f);
+    PathBuf::from(file.trim().trim_matches('"'))
 }
 
 const SKIP_EXE: &[&str] = &[
@@ -132,4 +141,19 @@ pub fn pick_exe(dir: &Path, game_exes: &[PathBuf], hint: Option<&Path>) -> Optio
         }
     }
     best.map(|(_, p)| p)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_file_of_a_display_icon() {
+        assert_eq!(icon_file(r#""C:\Games\X\x.exe",0"#), PathBuf::from(r"C:\Games\X\x.exe"));
+        assert_eq!(icon_file(r"C:\Games\X\x.exe,-101"), PathBuf::from(r"C:\Games\X\x.exe"));
+        assert_eq!(icon_file(r#""C:\Games\X\x.exe""#), PathBuf::from(r"C:\Games\X\x.exe"));
+        // A comma in the path, with no index after it, stays.
+        assert_eq!(icon_file(r"C:\Games\Studio, Inc\x.exe"), PathBuf::from(r"C:\Games\Studio, Inc\x.exe"));
+        assert_eq!(icon_file(r"C:\Games\Studio, Inc\x.exe,1"), PathBuf::from(r"C:\Games\Studio, Inc\x.exe"));
+    }
 }

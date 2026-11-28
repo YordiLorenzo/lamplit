@@ -606,7 +606,7 @@ for (const vp of [{ width: 1920, height: 1080 }, { width: 3840, height: 2160 }])
   await page.keyboard.press('c');
   await idle(page);
   let v = await view();
-  check('settings open on the list of sections, Power last', v.open && v.title === 'Settings' && v.rows.length === 10 && v.rows.at(-1).startsWith('Power'), JSON.stringify(v.rows));
+  check('settings open on the list of sections, Power last', v.open && v.title === 'Settings' && v.rows.length === 11 && v.rows.at(-1).startsWith('Power'), JSON.stringify(v.rows));
   check('section summaries say what is going on', v.rows[0].includes('PRO X 2 headset · 45%') && v.rows[1].includes('On · 80% · charging') && v.rows[2].includes('2 connected · 65%, medium') && v.rows[4].includes('EA app: sign in'), JSON.stringify(v.rows));
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
@@ -2370,9 +2370,11 @@ for (const vp of [{ width: 1920, height: 1080 }, { width: 3840, height: 2160 }, 
   await page.keyboard.press('Enter');
   await idle(page);
   let a = await add();
-  check('Settings > Add a game lists browsing first, then the programs Lamplit passed over', a.open && a.title === 'Add a game' && JSON.stringify(a.rows) === '["Browse drives and folders","# Programs on this PC","Old RacerC:\\\\Program Files\\\\Old Racer","Zeta ToolC:\\\\Program Files\\\\Zeta"]' && a.focus === 'Browse drives and folders', JSON.stringify(a));
+  check('Settings > Add a game lists browsing first, Add an emulator, then the programs Lamplit passed over', a.open && a.title === 'Add a game' && JSON.stringify(a.rows) === '["Browse drives and folders","Add an emulator","# Programs on this PC","Old RacerC:\\\\Program Files\\\\Old Racer","Zeta ToolC:\\\\Program Files\\\\Zeta"]' && a.focus === 'Browse drives and folders', JSON.stringify(a));
   await settled(page);
   await page.screenshot({ path: path.join(shots, 'add-list.png') });
+  // Past Add an emulator to the first program.
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   a = await add();
@@ -2492,6 +2494,7 @@ for (const vp of [{ width: 1920, height: 1080 }, { width: 3840, height: 2160 }, 
   await page.keyboard.press('Enter');
   await idle(page);
   await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(2100);
   for (let i = 0; i < 'Old Racer'.length; i++) await page.keyboard.press('Backspace');
@@ -2521,11 +2524,523 @@ for (const vp of [{ width: 1920, height: 1080 }, { width: 3840, height: 2160 }, 
     open: document.getElementById('add').classList.contains('on'),
     rows: [...document.querySelectorAll('#addList > *')].map((r) => r.textContent),
   }));
-  check('…and lists that no other programs were found', e.open && JSON.stringify(e.rows) === '["Browse drives and folders","Programs on this PC","No other programs found"]', JSON.stringify(e));
+  check('…and lists that no other programs were found', e.open && JSON.stringify(e.rows) === '["Browse drives and folders","Add an emulator","Programs on this PC","No other programs found"]', JSON.stringify(e));
   await empty.keyboard.press('Escape');
   s = await state(empty);
   check('○ from there goes back to the empty row', s.hint.startsWith('✕Add a game'), s.hint);
   await close(empty);
+}
+
+// 33b. Settings > Emulators: the emulators found, each switched with ✕; those added by hand, each removed once Cross
+// is held; and Add an emulator. With nothing found or added, one line says so. The games event a change brings has the
+// new counts.
+const settingsView = (page) =>
+  page.evaluate(() => ({
+    open: document.getElementById('settings').classList.contains('on'),
+    add: document.getElementById('add').classList.contains('on'),
+    title: document.getElementById('settingsTitle').textContent,
+    rows: [...document.querySelectorAll('#settingsList > *')].map((r) => (r.tagName === 'H3' ? `# ${r.textContent}` : r.textContent)),
+    focus: document.querySelector('#settingsList .row.focus')?.textContent ?? null,
+    hint: document.getElementById('hint').textContent,
+    toast: [...document.querySelectorAll('#toast.on, #gameNews.on')].map((t) => t.textContent).join(' | '),
+    calls: window.__calls.map((c) => c[0]),
+    lastCall: window.__calls.at(-1),
+  }));
+/** Settings, open on the section whose row starts with `title`; returns the rows of the list of sections. */
+async function openSection(page, title) {
+  await page.keyboard.press('c');
+  await idle(page);
+  const rows = await page.evaluate(() => [...document.querySelectorAll('#settingsList .row')].map((r) => r.textContent));
+  const at = rows.findIndex((r) => r.startsWith(title));
+  for (let i = 0; i < at; i++) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await idle(page);
+  return rows;
+}
+/** An emulated game as Rust sends it. */
+const emulated = (changes = {}) => like(ipc('emulated'), changes);
+{
+  const page = await open({ games: [game(1), emulated()] });
+  const list = await openSection(page, 'Emulators');
+  check('Settings list Emulators right after Stores, with the emulators and their games', list[list.findIndex((r) => r.startsWith('Stores')) + 1] === 'Emulators2 emulators · 15 games', JSON.stringify(list));
+  let v = await settingsView(page);
+  check('Settings > Emulators: the found ones with their games and switch, those added by hand with their folder, and Add an emulator',
+    v.title === 'Emulators' && JSON.stringify(v.rows) === JSON.stringify(['# Found on this PC', 'RetroArch12 gamesOn', '# Added by hand', 'My EmuD:\\ROMs\\N643 games', 'Add an emulator']) && v.focus === 'RetroArch12 gamesOn' && v.hint === '✕Select○Back',
+    JSON.stringify(v));
+  await page.keyboard.press('Enter');
+  await idle(page);
+  v = await settingsView(page);
+  check('✕ switches a found emulator off', JSON.stringify(v.lastCall) === '["emulators_set",{"key":"retroarch","on":false}]' && v.focus === 'RetroArch12 gamesOff', JSON.stringify(v));
+  // Rust's rescan follows, and its games event brings new counts.
+  await page.evaluate(() => (window.__emulators.found[0].games = 5));
+  v = await settingsView(page);
+  check('the counts stay as read until the games come in', v.focus === 'RetroArch12 gamesOff', v.focus);
+  await emit(page, 'games', [game(1)]);
+  await idle(page);
+  v = await settingsView(page);
+  check('the games event reads the emulators again', v.lastCall?.[0] === 'emulators_state' && v.focus === 'RetroArch5 gamesOff', JSON.stringify(v));
+  await page.locator('#settingsList .row', { hasText: 'RetroArch' }).click();
+  await idle(page);
+  v = await settingsView(page);
+  check('a click switches it on again', JSON.stringify(v.lastCall) === '["emulators_set",{"key":"retroarch","on":true}]' && v.focus === 'RetroArch5 gamesOn', JSON.stringify(v));
+  await page.keyboard.press('ArrowDown');
+  v = await settingsView(page);
+  check('an emulator added by hand is held to remove', v.focus === 'My EmuD:\\ROMs\\N643 games' && v.hint === '✕Hold to remove○Back', JSON.stringify(v));
+  await settled(page);
+  await page.screenshot({ path: path.join(shots, 'settings-emulators.png') });
+  // Pressed and let go at once: longer than a hold takes passes, and nothing goes.
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(1100);
+  await idle(page);
+  check('✕ pressed on it removes nothing', !(await settingsView(page)).calls.includes('emulators_remove'));
+  await page.keyboard.down('Enter');
+  await until(page, () => window.__calls.some((c) => c[0] === 'emulators_remove'));
+  await page.keyboard.up('Enter');
+  await idle(page);
+  v = await settingsView(page);
+  check('held, it goes, with its games, and says so', JSON.stringify(v.lastCall) === '["emulators_remove",{"id":"user-1a2b3c4d"}]' && !v.rows.some((r) => r.startsWith('My Emu')) && v.toast === 'My Emu and its games are no longer in Lamplit.', JSON.stringify(v));
+  // A removal Rust refuses: its message, and the row stays.
+  await page.evaluate((mine) => {
+    window.__emulators.added.push(mine);
+    window.__settings = { emulators_remove: () => { throw { kind: 'player', message: "That emulator isn't in Lamplit any more." }; } };
+  }, ipc('emulators').added[0]);
+  await emit(page, 'games', [game(1)]);
+  await idle(page);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.down('Enter');
+  await until(page, () => window.__calls.filter((c) => c[0] === 'emulators_remove').length === 2);
+  await page.keyboard.up('Enter');
+  await idle(page);
+  v = await settingsView(page);
+  check('a removal Rust refuses shows its message, and the row stays', v.toast === "That emulator isn't in Lamplit any more." && v.rows.some((r) => r.startsWith('My Emu')), JSON.stringify(v));
+  await page.keyboard.press('Escape');
+  v = await settingsView(page);
+  check('○ goes back to the sections, on Emulators, with its summary as read now', v.title === 'Settings' && v.focus === 'Emulators2 emulators · 8 games', v.focus);
+  await close(page);
+
+  // Nothing found and nothing added.
+  const none = await open({ games: [game(1)], emulators: like(ipc('emulators'), { found: [], added: [] }) });
+  const first = await openSection(none, 'Emulators');
+  v = await settingsView(none);
+  check('with no emulator found or added, the summary and one line say so, and Add an emulator follows',
+    first.includes('EmulatorsNone found') && JSON.stringify(v.rows) === '["No emulators found","Add an emulator"]' && v.focus === 'Add an emulator', JSON.stringify({ first, v }));
+  await settled(none);
+  await none.screenshot({ path: path.join(shots, 'settings-emulators-none.png') });
+  // Its Add an emulator opens on the drives, and ○ there comes back to it.
+  await none.evaluate((drives) => (window.__settings = { library_browse: () => drives }), { path: null, parent: null, entries: [{ name: 'D:', path: 'D:\\', kind: known('entry_kind', 'drive'), title: null }] });
+  await none.keyboard.press('Enter');
+  await idle(none);
+  const opened = await none.evaluate(() => ({ add: document.getElementById('add').classList.contains('on'), title: document.getElementById('addTitle').textContent, rows: [...document.querySelectorAll('#addList .row')].map((r) => r.textContent) }));
+  check("Settings > Emulators' Add an emulator opens on the drives", opened.add && opened.title === "Choose the emulator's exe" && JSON.stringify(opened.rows) === '["D:"]', JSON.stringify(opened));
+  await none.keyboard.press('Escape');
+  await idle(none);
+  v = await settingsView(none);
+  check('○ there goes back to Settings > Emulators, on Add an emulator', !v.add && v.title === 'Emulators' && v.focus === 'Add an emulator', JSON.stringify(v));
+  await close(none);
+}
+
+// 33c. Add an emulator, from Settings > Add a game: its exe on the drives (exes only), its folder of games (Use this
+// folder, folders only), the types of file there, the arguments on their keyboard, then Add; ○ goes one step back each
+// time. Then Settings > Emulators shows it. Also from the empty home screen.
+{
+  const entry = (name, p, kind, title = null) => ({ name, path: p, kind: known('entry_kind', kind), title });
+  const folders = {
+    '': { path: null, parent: null, entries: [entry('C:', 'C:\\', 'drive'), entry('D:', 'D:\\', 'drive')] },
+    'D:\\': { path: 'D:\\', parent: null, entries: [entry('Emulators', 'D:\\Emulators', 'folder'), entry('ROMs', 'D:\\ROMs', 'folder'), entry('setup.exe', 'D:\\setup.exe', 'exe', 'Setup')] },
+    'D:\\Emulators': { path: 'D:\\Emulators', parent: 'D:\\', entries: [entry('My Emu', 'D:\\Emulators\\My Emu', 'folder')] },
+    'D:\\Emulators\\My Emu': {
+      path: 'D:\\Emulators\\My Emu',
+      parent: 'D:\\Emulators',
+      entries: [entry('cores', 'D:\\Emulators\\My Emu\\cores', 'folder'), entry('myemu.exe', 'D:\\Emulators\\My Emu\\myemu.exe', 'exe', 'My Emu'), entry('start.bat', 'D:\\Emulators\\My Emu\\start.bat', 'script', 'Start')],
+    },
+    'D:\\ROMs': { path: 'D:\\ROMs', parent: 'D:\\', entries: [entry('PS2', 'D:\\ROMs\\PS2', 'folder')] },
+    'D:\\ROMs\\PS2': { path: 'D:\\ROMs\\PS2', parent: 'D:\\ROMs', entries: [entry('Saves', 'D:\\ROMs\\PS2\\Saves', 'folder'), entry('tool.exe', 'D:\\ROMs\\PS2\\tool.exe', 'exe', 'Tool')] },
+  };
+  const types = [['iso', 412], ['chd', 3], ['bin', 1]].map(([extension, files]) => like(ipc('extensions')[0], { extension, files }));
+  const page = await open({ games: [game(1)] });
+  await page.evaluate(([folders, types]) => {
+    window.__settings = {
+      library_programs: [],
+      library_browse: ({ path }) => folders[path ?? ''],
+      emulators_extensions: ({ folder }) => (folder === 'D:\\ROMs\\PS2' ? types : []),
+    };
+  }, [folders, types]);
+  const add = () =>
+    page.evaluate(() => ({
+      open: document.getElementById('add').classList.contains('on'),
+      title: document.getElementById('addTitle').textContent,
+      path: document.getElementById('addPath').textContent,
+      rows: [...document.querySelectorAll('#addList > *')].map((r) => (r.tagName === 'H3' ? `# ${r.textContent}` : r.textContent)),
+      checked: [...document.querySelectorAll('#addList .row[aria-checked="true"]')].map((r) => r.textContent),
+      focus: document.querySelector('#addList .row.focus')?.textContent ?? null,
+      keys: getComputedStyle(document.getElementById('emuKeys')).display !== 'none',
+      list: getComputedStyle(document.getElementById('addList')).display !== 'none',
+      args: document.getElementById('emuArgs').textContent,
+      key: document.querySelector('#emuKeys .key.focus')?.dataset.id ?? null,
+      q: document.querySelector('#emuKeys [data-id="q"]').textContent,
+      hint: document.getElementById('hint').textContent,
+      toast: [...document.querySelectorAll('#toast.on')].map((t) => t.textContent).join(' | '),
+      lastCall: window.__calls.at(-1),
+    }));
+  const keys = async (...names) => {
+    for (const name of names) {
+      await page.keyboard.press(name);
+      await idle(page);
+    }
+  };
+  await openSection(page, 'Add a game');
+  await keys('ArrowDown');
+  let a = await add();
+  check('Add a game offers Add an emulator, right after browsing', a.focus === 'Add an emulator' && a.hint === '✕Open○Back', JSON.stringify(a));
+  await keys('Enter');
+  a = await add();
+  check("its first step is the emulator's exe, from the drives", a.title === "Choose the emulator's exe" && a.path === 'This PC' && JSON.stringify(a.rows) === '["C:","D:"]' && JSON.stringify(a.lastCall) === '["library_browse",{"path":null,"art":null}]', JSON.stringify(a));
+  await keys('Escape');
+  a = await add();
+  check('○ at the drives goes back to the list, on Add an emulator', a.title === 'Add a game' && a.focus === 'Add an emulator', JSON.stringify(a));
+  await keys('Enter', 'ArrowDown', 'Enter', 'Enter', 'Enter');
+  a = await add();
+  check('folders open as in Add a game; exes show, scripts do not', a.path === 'D:\\Emulators\\My Emu' && JSON.stringify(a.rows) === '["cores","myemu.exe"]', JSON.stringify(a));
+  await keys('Escape');
+  a = await add();
+  check('○ goes up a level, onto the folder it came from', a.path === 'D:\\Emulators' && a.focus === 'My Emu', JSON.stringify(a));
+  await keys('Enter', 'ArrowDown');
+  a = await add();
+  check('an exe is chosen', a.focus === 'myemu.exe' && a.hint === '✕Choose○Back', JSON.stringify(a));
+  await settled(page);
+  await page.screenshot({ path: path.join(shots, 'add-emulator-exe.png') });
+  await keys('Enter');
+  a = await add();
+  check('then its folder of games, from the drives, where there is no folder to use yet', a.title === 'Choose its folder of games' && a.path === 'This PC' && JSON.stringify(a.rows) === '["C:","D:"]', JSON.stringify(a));
+  await keys('Escape');
+  a = await add();
+  check('○ at the drives goes back to the exe, in its folder', a.title === "Choose the emulator's exe" && a.path === 'D:\\Emulators\\My Emu' && a.focus === 'myemu.exe', JSON.stringify(a));
+  await keys('Enter', 'ArrowDown', 'Enter');
+  a = await add();
+  check("a drive's root lists its folders, no exes, and no Use this folder: Rust refuses a whole drive", JSON.stringify(a.rows) === '["Emulators","ROMs"]' && a.focus === 'Emulators' && a.hint === '✕Open○Back', JSON.stringify(a));
+  await keys('ArrowDown', 'ArrowRight', 'ArrowDown', 'Enter');
+  a = await add();
+  check('→ opens a folder too; in it, focus is on Use this folder', a.path === 'D:\\ROMs\\PS2' && JSON.stringify(a.rows) === '["Use this folder","Saves"]' && a.focus === 'Use this folder', JSON.stringify(a));
+  await settled(page);
+  await page.screenshot({ path: path.join(shots, 'add-emulator-folder.png') });
+  await keys('Enter');
+  a = await add();
+  const typeRows = ['.iso · 412 files', '.chd · 3 files', '.bin · 1 file', 'Arguments"{rom}"', 'Add emulator'];
+  check('then the types of file in it, most first, the most common one checked', a.title === 'Choose the file types' && a.path === 'D:\\ROMs\\PS2' && JSON.stringify(a.rows) === JSON.stringify(typeRows) && JSON.stringify(a.checked) === '[".iso · 412 files"]' && a.focus === '.iso · 412 files' && a.hint === '✕Select○Back' && JSON.stringify(a.lastCall) === '["emulators_extensions",{"folder":"D:\\\\ROMs\\\\PS2"}]', JSON.stringify(a));
+  await keys('Escape');
+  a = await add();
+  check('○ goes back to the folder, on Use this folder', a.title === 'Choose its folder of games' && a.path === 'D:\\ROMs\\PS2' && a.focus === 'Use this folder', JSON.stringify(a));
+  await keys('Enter', 'ArrowDown', 'Enter', 'ArrowUp', 'Enter');
+  a = await add();
+  check('✕ checks a type, and takes one off again', JSON.stringify(a.checked) === '[".chd · 3 files"]', JSON.stringify(a));
+  await page.locator('#addList .row', { hasText: '.iso' }).click();
+  a = await add();
+  check('a click checks one too; the checked ones keep the order of the list', JSON.stringify(a.checked) === '[".iso · 412 files",".chd · 3 files"]', JSON.stringify(a));
+  await keys('ArrowDown', 'ArrowDown', 'ArrowDown');
+  a = await add();
+  check('Arguments shows what Lamplit starts with nothing typed: the game alone', a.focus === 'Arguments"{rom}"' && a.hint === '✕Edit○Back', JSON.stringify(a));
+  await keys('Enter');
+  a = await add();
+  check('Arguments opens the arguments keyboard, in lower case, on -', a.title === 'Type the arguments' && a.keys && !a.list && a.args === '' && a.key === '-' && a.q === 'q' && a.hint === '✕Select□Delete△Space○Back', JSON.stringify(a));
+  // The pad, then the PC's keyboard (after the 2 s in which keys are Steam mirroring the pad), then the mouse. (The
+  // pad's ✕ right after the key's Enter would count as Steam's mirror of it.)
+  await page.waitForTimeout(350);
+  await emit(page, 'pad', 'ok');
+  a = await add();
+  check('✕ types the focused key', a.args === '-', a.args);
+  // The d-pad goes from the signs up to the letters, and from there to {rom}.
+  await emit(page, 'pad', 'up');
+  const up = (await add()).key;
+  for (const step of ['down', 'left', 'left']) await emit(page, 'pad', step);
+  a = await add();
+  check('the d-pad moves between the rows of keys, onto {rom}', [...'zxcvbnm'].includes(up) && a.key === 'rom' && a.args === '-', `${up} ${a.key}`);
+  await page.waitForTimeout(2100);
+  await page.keyboard.type('fullscreen ');
+  await page.locator('#emuKeys [data-id="rom"]').click();
+  a = await add();
+  check('the PC keyboard types as typed, and the {rom} key the whole of {rom}', a.args === '-fullscreen {rom}', a.args);
+  await settled(page);
+  await page.screenshot({ path: path.join(shots, 'add-emulator-args.png') });
+  await emit(page, 'pad', 'square');
+  a = await add();
+  check('□ takes {rom} out whole', a.args === '-fullscreen ', a.args);
+  await page.locator('#emuKeys [data-id="rom"]').click();
+  await page.locator('#emuKeys [data-id="done"]').click();
+  a = await add();
+  check('Done goes back to the types, on Arguments, which shows what Lamplit will start', a.title === 'Choose the file types' && a.list && !a.keys && a.focus === 'Arguments-fullscreen "{rom}"', JSON.stringify(a));
+  await page.waitForTimeout(2100);
+  await keys('Enter', 'Backspace', 'Escape');
+  a = await add();
+  check('○ on the keyboard goes back to the types too; without {rom}, the game comes last', a.title === 'Choose the file types' && a.focus === 'Arguments-fullscreen "{rom}"', JSON.stringify(a));
+  await keys('Enter');
+  a = await add();
+  check('…and what was typed is kept', a.args === '-fullscreen ', a.args);
+  await page.keyboard.type('{rom}');
+  await keys('Enter', 'ArrowDown');
+  a = await add();
+  check('Add emulator comes last', a.focus === 'Add emulator' && a.hint === '✕Add○Back' && a.rows.at(-2) === 'Arguments-fullscreen "{rom}"', JSON.stringify(a));
+  await settled(page);
+  await page.screenshot({ path: path.join(shots, 'add-emulator-types.png') });
+  // With no type checked, Rust says why it can't be added, and the step stays.
+  await page.locator('#addList .row', { hasText: '.iso' }).click();
+  await page.locator('#addList .row', { hasText: '.chd' }).click();
+  await page.locator('#addList .row', { hasText: 'Add emulator' }).click();
+  await idle(page);
+  a = await add();
+  check('an emulator Rust refuses stays on its step, and says why', a.open && a.title === 'Choose the file types' && a.toast === 'Choose at least one type of file to list.' && a.lastCall?.[0] === 'emulators_add', JSON.stringify(a));
+  await page.locator('#addList .row', { hasText: '.iso' }).click();
+  await page.locator('#addList .row', { hasText: '.chd' }).click();
+  await page.locator('#addList .row', { hasText: 'Add emulator' }).click();
+  await idle(page);
+  const sent = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'emulators_add').at(-1));
+  check('Add emulator sends its exe, folder, types and arguments', JSON.stringify(sent) === JSON.stringify(['emulators_add', { exe: 'D:\\Emulators\\My Emu\\myemu.exe', folder: 'D:\\ROMs\\PS2', extensions: ['iso', 'chd'], args: '-fullscreen {rom}' }]), JSON.stringify(sent));
+  let v = await settingsView(page);
+  check('then Settings > Emulators shows it, in focus, and a message names it', !v.add && v.title === 'Emulators' && v.focus === 'My EmuD:\\ROMs\\PS20 games' && v.rows.includes('My EmuD:\\ROMs\\N643 games') && v.toast === 'Added My Emu.', JSON.stringify(v));
+  // Rust's rescan brings its games, and the count follows.
+  await page.evaluate(() => (window.__emulators.added.at(-1).games = 416));
+  await emit(page, 'games', [game(1)]);
+  await idle(page);
+  v = await settingsView(page);
+  check("its games' count comes with the rescan", v.focus === 'My EmuD:\\ROMs\\PS2416 games', v.focus);
+  await page.keyboard.press('Escape');
+  v = await settingsView(page);
+  check('○ from there goes to the sections, on Emulators', v.title === 'Settings' && v.focus === 'Emulators3 emulators · 431 games', v.focus);
+  await close(page);
+
+  // From the empty home screen, an emulator added lands in Settings > Emulators too, and Settings closes from there.
+  const empty = await open({ games: [] });
+  await empty.evaluate(([folders, types]) => {
+    window.__settings = { library_programs: [], library_browse: ({ path }) => folders[path ?? ''], emulators_extensions: () => types };
+  }, [folders, types]);
+  // Add a game, Add an emulator, D:, Emulators, My Emu, myemu.exe; then D:, ROMs, Use this folder.
+  for (const key of ['Enter', 'ArrowDown', 'Enter', 'ArrowDown', 'Enter', 'Enter', 'Enter', 'ArrowDown', 'Enter', 'ArrowDown', 'Enter', 'ArrowDown', 'Enter', 'Enter']) {
+    await empty.keyboard.press(key);
+    await idle(empty);
+  }
+  const chosen = await empty.evaluate(() => document.getElementById('addPath').textContent);
+  // Past the three types and Arguments to Add emulator.
+  for (let i = 0; i < 4; i++) await empty.keyboard.press('ArrowDown');
+  await empty.keyboard.press('Enter');
+  await idle(empty);
+  v = await settingsView(empty);
+  check('from the empty home screen, an emulator added shows in Settings > Emulators', chosen === 'D:\\ROMs' && v.open && v.title === 'Emulators' && v.focus === 'My EmuD:\\ROMs0 games', JSON.stringify({ chosen, v }));
+  await empty.keyboard.press('Escape');
+  await empty.keyboard.press('Escape');
+  v = await settingsView(empty);
+  check('…and Settings closes from there', !v.open, JSON.stringify(v));
+  await close(empty);
+}
+
+// 33d. An emulated game: the home screen's pill names its platform, its menu the platform and the emulator, and Find
+// lists it under Emulators rather than PC.
+{
+  const now = Math.floor(Date.now() / 1000);
+  const page = await open({ games: [emulated({ last_played: now - 86400 - 3600, play_minutes: 180 }), game(1), game(3)] });
+  let s = await state(page);
+  check("the home screen's pill shows an emulated game's platform", s.focusName === 'Racer' && s.store === 'PlayStation 2', s.store);
+  await page.keyboard.press('i');
+  await settled(page);
+  const meta = await page.evaluate(() => document.getElementById('dMeta').textContent);
+  check('its menu says the platform and the emulator where a store would be', meta === 'PlayStation 2 · PCSX2 · Played yesterday · 3 h', meta);
+  await page.screenshot({ path: path.join(shots, 'menu-emulated.png') });
+  check('…on one line when it fits', !(await page.evaluate(() => document.getElementById('dMeta').classList.contains('two'))));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ArrowRight');
+  const epic = (await state(page)).store;
+  await page.keyboard.press('ArrowRight');
+  s = await state(page);
+  check('a store game keeps its store, and a game outside any store PC', epic === 'epic' && s.store === 'pc', `${epic} ${s.store}`);
+  await page.keyboard.press('f');
+  await settled(page);
+  const choices = await page.evaluate(() => [...document.querySelectorAll('#findStores [data-id]')].map((c) => `${c.dataset.id}=${c.textContent}`));
+  check("Find's store choices have Emulators for emulated games, before PC", JSON.stringify(choices) === '["store:all=All stores","store:epic=epic","store:emulators=Emulators","store:pc=PC"]', JSON.stringify(choices));
+  await page.locator('#findStore').click();
+  await settled(page);
+  await page.screenshot({ path: path.join(shots, 'find-emulators.png') });
+  await page.locator('#findStores [data-id="store:emulators"]').click();
+  await settled(page);
+  s = await state(page);
+  check('choosing Emulators leaves only the emulated games', s.covers === 1 && s.focusName === 'Racer', JSON.stringify(s));
+  await page.keyboard.press('Escape');
+  await settled(page);
+  const pill = await page.evaluate(() => document.querySelector('#filters .pill')?.textContent);
+  check('the line above the row names the choice', pill === 'emulators', pill);
+  await page.keyboard.press('f');
+  await page.locator('#findStore').click();
+  await page.locator('#findStores [data-id="store:pc"]').click();
+  await settled(page);
+  s = await state(page);
+  check('PC leaves the emulated game out', s.covers === 1 && s.focusName === 'Game 003', JSON.stringify(s));
+  await close(page);
+}
+
+// 33d2. A long platform and emulator, on TOASTER's screen (2194 x 1234 at 175%): they take a line of their own, so
+// when the game was played isn't cut off.
+{
+  const now = Math.floor(Date.now() / 1000);
+  const nes = { key: 'retroarch', name: 'RetroArch', platform: 'Nintendo Entertainment System' };
+  const page = await open({ scale: 1.75, games: [emulated({ emulator: nes, last_played: now - 3600, play_minutes: 0 })] }, { width: 2194, height: 1234 });
+  await page.keyboard.press('i');
+  await settled(page);
+  const line = await page.evaluate(() => {
+    const meta = document.getElementById('dMeta');
+    return { two: meta.classList.contains('two'), fits: meta.scrollWidth <= meta.clientWidth, text: meta.innerText };
+  });
+  check('a long platform and emulator take a line of their own, and nothing on the line is cut off',
+    line.two && line.fits && line.text.replace(/\s+/g, ' ').trim() === 'Nintendo Entertainment System · RetroArch Played today', JSON.stringify(line));
+  await page.screenshot({ path: path.join(shots, 'menu-emulated-long.png') });
+  await close(page);
+}
+
+// 33e. Settings > Emulators and Add an emulator's steps at each screen size the tests use: nothing cut off, nothing past
+// the plate, a long name and folder wrapped inside it. Screenshots of each.
+for (const [viewport, scale] of [[{ width: 1920, height: 1080 }, 1], [{ width: 1440, height: 1080 }, 1], [{ width: 2194, height: 1234 }, 1.75], [{ width: 3840, height: 2160 }, 1]]) {
+  const at = `${viewport.width}x${viewport.height}`;
+  const [mine] = ipc('emulators').added;
+  const long = like(mine, { id: 'user-99999999', name: 'Mupen64Plus Next Generation Edition', folder: 'D:\\Games\\Emulators\\Nintendo 64\\Every Region And Every Revision\\ROMs' });
+  const page = await open({ games: [game(1)], scale, emulators: like(ipc('emulators'), { added: [mine, long] }) }, viewport);
+  const entry = (name, p, kind) => ({ name, path: p, kind: known('entry_kind', kind), title: null });
+  const folders = {
+    '': { path: null, parent: null, entries: [entry('D:', 'D:\\', 'drive')] },
+    'D:\\': { path: 'D:\\', parent: null, entries: [entry('PCSX2', 'D:\\PCSX2', 'folder'), entry('PlayStation 2', 'D:\\PlayStation 2', 'folder')] },
+    'D:\\PCSX2': { path: 'D:\\PCSX2', parent: 'D:\\', entries: [entry('resources', 'D:\\PCSX2\\resources', 'folder'), entry('pcsx2-qt.exe', 'D:\\PCSX2\\pcsx2-qt.exe', 'exe')] },
+    'D:\\PlayStation 2': { path: 'D:\\PlayStation 2', parent: 'D:\\', entries: [entry('Saves', 'D:\\PlayStation 2\\Saves', 'folder')] },
+  };
+  const types = [['iso', 1412], ['chd', 31], ['cue', 30], ['bin', 30], ['7z', 2]].map(([extension, files]) => like(ipc('extensions')[0], { extension, files }));
+  await page.evaluate(([folders, types]) => (window.__settings = { library_browse: ({ path }) => folders[path ?? ''], emulators_extensions: () => types }), [folders, types]);
+  const keys = async (...names) => {
+    for (const name of names) {
+      await page.keyboard.press(name);
+      await idle(page);
+    }
+    await settled(page);
+  };
+  /** What doesn't fit: a part of the face shown past the plate's sides, the focused row or a key below it, a label or a key cut off. */
+  const misfits = () =>
+    page.evaluate(() => {
+      const plate = document.getElementById('settings').getBoundingClientRect();
+      const add = document.getElementById('add');
+      const face = add.classList.contains('on') ? add : document.getElementById('settingsFace');
+      const bad = [];
+      let measured = 0;
+      for (const el of face.querySelectorAll('h2, #addPath, .row, .key, .field')) {
+        const box = el.getBoundingClientRect();
+        // Not shown in this step.
+        if (!box.width) continue;
+        measured++;
+        if (box.left < plate.left - 1 || box.right > plate.right + 1) bad.push(`past the plate's side: ${el.textContent}`);
+        if (el.matches('.focus, .key, .field') && box.bottom > plate.bottom + 1) bad.push(`below the plate: ${el.textContent}`);
+      }
+      // A value in Add a game's list may end in an ellipsis (style.css); labels and keys show whole.
+      for (const el of face.querySelectorAll('h2, .label, .key, #addList .row > span:first-child')) {
+        if (el.getBoundingClientRect().width && el.scrollWidth > el.clientWidth + 1) bad.push(`cut off: ${el.textContent}`);
+      }
+      // A face with nothing shown would pass every check above.
+      if (measured < 4) bad.push(`only ${measured} parts measured`);
+      return bad;
+    });
+  await openSection(page, 'Emulators');
+  await keys('ArrowDown', 'ArrowDown');
+  let bad = await misfits();
+  check(`${at}: Settings > Emulators fits its plate, a long name and folder wrapped`, bad.length === 0, JSON.stringify(bad));
+  await page.screenshot({ path: path.join(shots, `settings-emulators-${at}.png`) });
+  await keys('ArrowDown', 'Enter', 'Enter', 'Enter');
+  bad = await misfits();
+  check(`${at}: the emulator's exe fits`, bad.length === 0, JSON.stringify(bad));
+  await page.screenshot({ path: path.join(shots, `add-emulator-exe-${at}.png`) });
+  await keys('ArrowDown', 'Enter', 'Enter', 'ArrowDown', 'ArrowDown', 'Enter');
+  bad = await misfits();
+  check(`${at}: its folder of games fits`, bad.length === 0, JSON.stringify(bad));
+  await page.screenshot({ path: path.join(shots, `add-emulator-folder-${at}.png`) });
+  await keys('Enter');
+  const title = await page.evaluate(() => document.getElementById('addTitle').textContent);
+  bad = await misfits();
+  check(`${at}: the file types fit`, title === 'Choose the file types' && bad.length === 0, JSON.stringify({ title, bad }));
+  await page.screenshot({ path: path.join(shots, `add-emulator-types-${at}.png`) });
+  await keys('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter');
+  await page.keyboard.type('-L "C:\\RetroArch\\cores\\pcsx2_libretro.dll" --fullscreen --nogui {rom}');
+  await settled(page);
+  const typed = await page.evaluate(() => document.getElementById('emuArgs').textContent);
+  bad = await misfits();
+  check(`${at}: the arguments keyboard fits, a long line wrapped`, typed.endsWith('--nogui {rom}') && bad.length === 0, JSON.stringify({ typed, bad }));
+  await page.screenshot({ path: path.join(shots, `add-emulator-args-${at}.png`) });
+  await close(page);
+}
+
+// 33f. An emulated game's box art keeps the box's shape: a landscape box (SNES, N64) shows whole in its cover and on
+// the lifted card, over a fill in its own colours, where a portrait box fills the cover as any art does. A store
+// game's wide art still fills its cover.
+{
+  // Drawn in a blank page (the page's CSP lets no image be made there), saved to a temporary folder: a landscape box,
+  // its top half red and its bottom half blue, and a portrait one in green.
+  const maker = await browser.newPage();
+  const files = await maker.evaluate(() => {
+    const draw = (width, height, paint) => {
+      const canvas = Object.assign(document.createElement('canvas'), { width, height });
+      paint(canvas.getContext('2d'), width, height);
+      return canvas.toDataURL('image/png').split(',')[1];
+    };
+    return {
+      'wide.png': draw(140, 100, (ctx, w, h) => {
+        ctx.fillStyle = '#ff0000';
+        ctx.fillRect(0, 0, w, h / 2);
+        ctx.fillStyle = '#0000ff';
+        ctx.fillRect(0, h / 2, w, h / 2);
+      }),
+      'tall.png': draw(100, 150, (ctx, w, h) => {
+        ctx.fillStyle = '#00a000';
+        ctx.fillRect(0, 0, w, h);
+      }),
+    };
+  });
+  const dir = mkdtempSync(path.join(tmpdir(), 'lamplit-boxes-'));
+  process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
+  for (const [name, base64] of Object.entries(files)) writeFileSync(path.join(dir, name), Buffer.from(base64, 'base64'));
+  const boxArt = (file) => ({ ...noArt, portrait: path.join(dir, file) });
+  const snes = { key: 'retroarch', name: 'RetroArch', platform: 'Super Nintendo' };
+  const games = [
+    emulated({ id: 'emu:retroarch:a', name: 'Boxed Racer', dir: 'D:\\ROMs\\SNES\\a.sfc', art: boxArt('wide.png'), emulator: snes }),
+    emulated({ id: 'emu:retroarch:b', name: 'Tall Quest', dir: 'D:\\ROMs\\NES\\b.nes', art: boxArt('tall.png'), emulator: { ...snes, platform: 'Nintendo Entertainment System' } }),
+    game(5, { name: 'Wide Store', art: boxArt('wide.png') }),
+  ];
+  const page = await open({ games });
+  const cover = (name) =>
+    page.evaluate((name) => {
+      const el = [...document.querySelectorAll('#track .cover')].find((c) => c.querySelector('.name').textContent === name);
+      const look = getComputedStyle(el);
+      const box = el.getBoundingClientRect();
+      return { boxed: el.classList.contains('boxed'), size: look.backgroundSize, image: look.backgroundImage, box: { x: box.x, y: box.y, width: box.width, height: box.height } };
+    }, name);
+  await until(page, () => document.querySelector('#track .cover.boxed'));
+  await settled(page);
+  const [wide, tall, store] = [await cover('Boxed Racer'), await cover('Tall Quest'), await cover('Wide Store')];
+  check("an emulated game's landscape box shows whole, over a fill from its own edges", wide.boxed && wide.size === 'contain, cover' && wide.image.includes('linear-gradient(rgb(115, 0, 0), rgb(0, 0, 115))'), JSON.stringify(wide));
+  check('a portrait box fills its cover', !tall.boxed && tall.size === 'cover', JSON.stringify(tall));
+  check("a store game's wide art still fills its cover (negative control)", !store.boxed && store.size === 'cover', JSON.stringify(store));
+  // On screen: the top of the landscape box's cover is its fill, its middle the box; a store game's top is the box's
+  // red, cut to its middle.
+  const shot = await page.screenshot();
+  const probe = await browser.newPage();
+  const at = (c, y) => [Math.round(c.box.x + c.box.width / 2), Math.round(c.box.y + c.box.height * y)];
+  const [fillTop, boxMiddle, storeTop] = await probe.evaluate(async ([png, points]) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${png}`;
+    await img.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    return points.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)]);
+  }, [shot.toString('base64'), [at(wide, 0.08), at(wide, 0.4), at(store, 0.08)]]);
+  await probe.close();
+  check('on screen, the box sits whole between its fill', fillTop[0] < 140 && boxMiddle[0] > 170 && storeTop[0] > 170, JSON.stringify({ fillTop, boxMiddle, storeTop }));
+  await page.screenshot({ path: path.join(shots, 'row-emulated.png') });
+  await page.keyboard.press('i');
+  await settled(page);
+  const card = await page.evaluate(() => ({ boxed: document.getElementById('face').classList.contains('boxed'), size: getComputedStyle(document.getElementById('face')).backgroundSize }));
+  check('the lifted card shows the whole box too', card.boxed && card.size === 'contain, cover', JSON.stringify(card));
+  await page.screenshot({ path: path.join(shots, 'menu-boxed.png') });
+  await maker.close();
+  await close(page);
 }
 
 await dockTests({ open, close, check, shots });

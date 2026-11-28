@@ -5,6 +5,7 @@
 mod amazon;
 mod battlenet;
 mod ea;
+pub mod emulators;
 mod epic;
 mod gog;
 mod installed;
@@ -325,6 +326,10 @@ pub fn set_requirements(games: &mut [Game]) {
 }
 
 fn requirements(g: &Game, rockstar_dirs: &[String]) -> Vec<Store> {
+    // An emulated game's folder holds the player's other games; its emulator needs no store app.
+    if g.emulator.is_some() {
+        return Vec::new();
+    }
     // GOG and itch.io games are DRM-free and start from their own exe, so neither app is needed.
     let mut out: Vec<Store> = g.store.into_iter().filter(|s| !matches!(s, Store::Gog | Store::Itch)).collect();
     let names: Vec<String> = std::iter::once(g.dir.clone())
