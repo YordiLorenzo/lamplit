@@ -142,7 +142,10 @@ impl Emulators {
                 }
             })
             .collect();
-        State { found: self.found.lock().clone(), added }
+        // The switches as the player set them now: the counts are the last scan's, which may not have run since.
+        let found =
+            self.found.lock().iter().map(|f| Summary { on: !settings.off.contains(&f.key), ..f.clone() }).collect();
+        State { found, added }
     }
 
     /// Saves a change to the player's choices, then makes it.
@@ -342,6 +345,18 @@ mod tests {
         );
         assert!(extensions(&root.join("gone")).is_err());
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_switch_shows_at_once_before_the_scan_counts_again() {
+        let emulators = Emulators { settings: Mutex::default(), found: Mutex::default() };
+        let summary = |on| Summary { key: "retroarch".into(), name: "RetroArch".into(), exe: "x".into(), games: 2, on };
+        emulators.set_found(vec![summary(true)]);
+        // Saving to the data folder is data.rs's; the switch is set in memory as `change` sets it after the save.
+        set_on(&mut emulators.settings.lock(), "retroarch", false);
+        assert_eq!(emulators.state(&[]).found, [summary(false)]);
+        set_on(&mut emulators.settings.lock(), "retroarch", true);
+        assert_eq!(emulators.state(&[]).found, [summary(true)]);
     }
 
     #[test]
