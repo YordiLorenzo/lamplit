@@ -23,8 +23,8 @@ pub use user_data::UserData;
 
 use crate::error::{Error, Result};
 use crate::events::{self, Event};
-use crate::stores::emulators::custom::{self as emulators, Emulators};
 use crate::launch::Launcher;
+use crate::stores::emulators::custom::{self as emulators, Emulators};
 use crate::system::hdr::{self, Hdr};
 use crate::{prefs, stores};
 use parking_lot::Mutex;
