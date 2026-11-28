@@ -198,6 +198,11 @@ fn appids_for(games: &[Game], db: &mut Db, store: &mut SteamStore, now: u64) -> 
             appids.push(shown_appid(g, None));
             continue;
         }
+        // Retro titles match the wrong apps on Steam's store, so an emulated game's name never goes there.
+        if g.emulator.is_some() {
+            appids.push(None);
+            continue;
+        }
         let known = db.lookups.get(&g.id).filter(|l| l.appid.is_some() || now.saturating_sub(l.at) < RETRY_SECS);
         let appid = match (g.steam_appid, known) {
             (Some(a), _) => Some(a),

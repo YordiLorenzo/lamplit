@@ -21,6 +21,7 @@ pub use user_data::UserData;
 
 use crate::error::{Error, Result};
 use crate::events::{self, Event};
+use crate::stores::emulators::custom::{self as emulators, Emulators};
 use crate::{prefs, stores};
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -146,7 +147,10 @@ pub fn scan(app: &AppHandle) {
 fn find_games(app: &AppHandle) {
     let started = Instant::now();
     let previous = app.state::<Library>().games().unwrap_or_default();
-    let mut games = discover::discover_all(app.state::<UserData>().manual_games(), &previous);
+    let emulators = app.state::<Emulators>();
+    let (mut games, found) =
+        discover::discover_all(app.state::<UserData>().manual_games(), &previous, &emulators.settings());
+    emulators.set_found(found);
     if let Err(e) = art::open_folders_to_page(app) {
         log::warn!("art: the page can't load art: {e}");
     }
@@ -336,6 +340,23 @@ pub fn remove_game(app: &AppHandle, id: &str) -> Result<Vec<Game>> {
     // A scan that read the games before would put it back.
     scan(app);
     Ok(all(app))
+}
+
+/// Settings > Emulators.
+pub fn emulators_state(app: &AppHandle) -> emulators::State {
+    app.state::<Emulators>().state(&all(app))
+}
+
+/// Saves a change to the player's emulator choices and scans again, so the games follow. Returns Settings >
+/// Emulators as it is now; the scan's `games` event brings the new games and counts.
+pub fn change_emulators(
+    app: &AppHandle,
+    change: impl FnOnce(&mut emulators::Settings) -> Result<()>,
+) -> Result<emulators::State> {
+    app.state::<Emulators>().change(change)?;
+    log::info!("emulators: {:?}", app.state::<Emulators>().settings());
+    scan(app);
+    Ok(emulators_state(app))
 }
 
 /// The game runs: it is the last one played. Called once it runs, as a launch the player cancels, or one that never

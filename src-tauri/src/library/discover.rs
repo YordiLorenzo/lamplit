@@ -1,15 +1,22 @@
-// Finds every installed game: each store's first, then the games the player added by hand, then games outside any
-// store. Games are keyed by install folder, so a game found twice appears once (store entries win).
+// Finds every installed game: each store's first, then the games the player added by hand, then the games the
+// emulators keep, then games outside any store. Games are keyed by install folder (an emulated game's by its file), so
+// a game found twice appears once (store entries win).
 
 use super::Game;
 use crate::error::Result;
 use crate::files::folder_key;
+use crate::stores::emulators::{self, Summary};
 use crate::stores::{self, Installed, Store};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-/// Every game, with the `manual` ones the player added by hand.
-pub fn discover_all(manual: Vec<Game>, previous: &[Game]) -> Vec<Game> {
+/// Every game, with the `manual` ones the player added by hand, and every emulator found with its count. `emulators`:
+/// the player's emulator choices.
+pub fn discover_all(
+    manual: Vec<Game>,
+    previous: &[Game],
+    emulators: &emulators::Settings,
+) -> (Vec<Game>, Vec<Summary>) {
     let installed = &Installed::read();
     log::info!(
         "discovery: {} installed programs, {} exes in Windows' game list",
@@ -17,8 +24,14 @@ pub fn discover_all(manual: Vec<Game>, previous: &[Game]) -> Vec<Game> {
         installed.game_exes.len()
     );
 
-    // The stores don't depend on each other, so they are read side by side.
-    let found: Vec<Vec<Game>> = std::thread::scope(|s| {
+    // The stores and the emulators don't depend on each other, so they are read side by side.
+    let (found, (emulated, summaries)): (Vec<Vec<Game>>, _) = std::thread::scope(|s| {
+        let emulated = s.spawn(|| {
+            let started = Instant::now();
+            let found = emulators::games(installed, emulators, previous);
+            log::info!("discovery emulators ({} ms): {} games", started.elapsed().as_millis(), found.0.len());
+            found
+        });
         let handles = stores::ALL.map(|store| {
             s.spawn(move || {
                 let started = Instant::now();
@@ -27,22 +40,36 @@ pub fn discover_all(manual: Vec<Game>, previous: &[Game]) -> Vec<Game> {
                 games
             })
         });
-        handles.into_iter().filter_map(|h| h.join().ok()).collect()
+        let found = handles.into_iter().filter_map(|h| h.join().ok()).collect();
+        (found, emulated.join().unwrap_or_default())
     });
     let mut games = Vec::new();
     // A game added by hand that a store has installed since is the store's; one in a folder Lamplit also finds
     // outside any store keeps the name and exe the player gave it.
-    for g in found.into_iter().flatten().chain(manual) {
+    for g in found.into_iter().flatten().chain(manual).chain(emulated) {
         add(&mut games, g);
     }
     let roots: Vec<PathBuf> = installed.drives.iter().map(|d| d.join("Games")).collect();
-    let loose = stores::loose::games(&games, &installed.game_exes, &roots, &installed.programs);
+    let mut loose = stores::loose::games(&games, &installed.game_exes, &roots, &installed.programs);
+    // An emulator is a source of games, not one: its tile would open only its menu.
+    let emulator_dirs: Vec<PathBuf> = summaries
+        .iter()
+        .map(|s| PathBuf::from(&s.exe))
+        .chain(emulators.added.iter().map(|a| a.exe.clone()))
+        .filter_map(|exe| exe.parent().map(Path::to_path_buf))
+        .collect();
+    loose.retain(|g| !emulator_dirs.iter().any(|d| folder_key(d) == folder_key(&g.dir) || holds(&g.dir, d)));
     log::info!("discovery outside stores: {}", names(&loose));
     for g in loose {
         add(&mut games, g);
     }
     stores::set_requirements(&mut games);
-    games
+    (games, summaries)
+}
+
+/// `dir` holds the folder or file `inner`.
+fn holds(dir: &Path, inner: &Path) -> bool {
+    folder_key(inner).starts_with(&format!("{}\\", folder_key(dir)))
 }
 
 fn keep_on_error(store: Store, found: Result<Vec<Game>>, previous: &[Game]) -> Vec<Game> {
@@ -68,7 +95,6 @@ fn names(games: &[Game]) -> String {
 /// stay off the row.
 pub fn reconcile_manual(games: &mut Vec<Game>, manual: Vec<Game>, removed: &[PathBuf]) {
     games.retain(|g| !g.manual || manual.iter().any(|m| m.id == g.id));
-    let holds = |dir: &Path, exe: &Path| folder_key(exe).starts_with(&format!("{}\\", folder_key(dir)));
     games.retain(|g| g.manual || g.store.is_some() || !removed.iter().any(|exe| holds(&g.dir, exe)));
     for mut g in manual {
         let key = folder_key(&g.dir);
