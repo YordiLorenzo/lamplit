@@ -23,6 +23,7 @@ mod xenia;
 pub mod args;
 pub mod custom;
 mod discs;
+mod ini;
 mod installs;
 pub mod names;
 
@@ -113,6 +114,13 @@ pub struct Rom {
 impl Rom {
     pub fn new(path: PathBuf, platform: Option<&str>) -> Self {
         Rom { path, platform: platform.map(Into::into), ..Rom::default() }
+    }
+
+    /// A game of an emulator that keeps no title for it: on `platform`, whose system libretro names `system`, and
+    /// with its art named after its file.
+    pub fn of(path: PathBuf, platform: &str, system: &str) -> Self {
+        let art = ArtKey { systems: vec![system.into()], names: vec![stem(&path)], local: None };
+        Rom { path, platform: Some(platform.into()), art, ..Rom::default() }
     }
 }
 

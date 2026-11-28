@@ -1,9 +1,11 @@
-// Known folders follow the player's moved Videos and Captures locations without creating either folder.
+// Known folders follow the player's moved Videos, Captures and Documents locations without creating any of them.
 
 use std::path::PathBuf;
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
-use windows::Win32::UI::Shell::{FOLDERID_AppCaptures, FOLDERID_Videos, KF_FLAG_DONT_VERIFY, SHGetKnownFolderPath};
+use windows::Win32::UI::Shell::{
+    FOLDERID_AppCaptures, FOLDERID_Documents, FOLDERID_Videos, KF_FLAG_DONT_VERIFY, SHGetKnownFolderPath,
+};
 use windows::core::{GUID, PCWSTR, Result};
 
 fn known(id: &GUID) -> Result<PathBuf> {
@@ -22,6 +24,11 @@ pub fn videos() -> Result<PathBuf> {
 
 pub fn gamebar() -> Result<PathBuf> {
     known(&FOLDERID_AppCaptures)
+}
+
+/// Documents, where emulators keep their settings when installed. OneDrive's backup moves it out of the profile.
+pub fn documents() -> Result<PathBuf> {
+    known(&FOLDERID_Documents)
 }
 
 pub fn expand(value: &str) -> Result<PathBuf> {
