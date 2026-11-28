@@ -1,4 +1,4 @@
-// Known folders follow the player's moved Videos and Captures locations without creating either folder.
+// Known folders follow the player's moved Videos, Captures and Documents locations without creating any of them.
 
 use std::path::PathBuf;
 use windows::Win32::System::Com::CoTaskMemFree;
@@ -26,7 +26,8 @@ pub fn gamebar() -> Result<PathBuf> {
     known(&FOLDERID_AppCaptures)
 }
 
-/// Documents, where some emulators keep their files (Xenia Canary's older builds), also when the player moved it.
+/// Documents, where emulators keep their settings when installed. OneDrive's backup, or the player, may have moved it out
+/// of the profile.
 pub fn documents() -> Result<PathBuf> {
     known(&FOLDERID_Documents)
 }
