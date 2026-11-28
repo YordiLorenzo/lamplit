@@ -311,6 +311,9 @@ body:has(#settings.on) #status { z-index: 5; background: transparent; box-shadow
 .cover.playing .badge { display: block; }
 /* Its card stands in for it while a game's menu is open (lift.js). */
 .cover.lifted { visibility: hidden; }
+/* An emulated game's box wider than a cover (library.js coverLook): whole and centred, over a fill in the box's own
+   colours, rather than cut to its middle. */
+.cover.boxed, #face.boxed, #face .was.boxed { background-size: contain, cover; }
 
 #noMatch {
   position: absolute;
@@ -899,7 +902,7 @@ body:has(#settings.on) #empty { opacity: 0; }
 .row .value { color: var(--ink-dim); font-size: 2.1vh; }
 .row .label { flex: 1; min-width: 0; display: grid; gap: .3vh; }
 /* What a row that can't be taken back does, said before the press. */
-.row .note { font-size: 1.9vh; font-weight: 400; color: var(--ink-dim); }
+.row .note { font-size: 1.9vh; font-weight: 400; color: var(--ink-dim); overflow-wrap: anywhere; }
 /* A row's icon, and the ring a hold fills round it (hold.js, plate.css .hold). */
 .row .glyph { position: relative; flex: none; display: grid; place-items: center; }
 .row .glyph .icon { width: 3vh; height: 3vh; transition: scale var(--snap-ms) var(--snap); }
@@ -1113,6 +1116,18 @@ body:has(#find.on) #filters { opacity: 0; transition: none; }
 #add.naming #addField { display: flex; }
 #add.naming #addKeys { display: grid; }
 #addName { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Add an emulator's arguments, typed on their own keyboard (add.js). */
+#emuField, #emuKeys { display: none; }
+#add.arguments #addList { display: none; }
+#add.arguments #emuField { display: flex; }
+#add.arguments #emuKeys { display: grid; }
+#emuArgs { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The arguments and Add emulator stand apart from the file types above them. */
+#addList .row.args { margin-top: 2.4vh; }
+/* A command line in a monospace font: its quotes, slashes and {rom} stand apart. */
+#emuArgs, #addList .row.args .value { font-family: ui-monospace, Consolas, monospace; }
+/* A type of file that is listed has its box in the accent. */
+#addList .row.type.on .store-logo { color: rgb(var(--accent)); }
 
 #report { height: var(--plate-max); }
 #report p { font-size: 2vh; color: var(--ink-dim); margin: -1vh 0 2vh; }

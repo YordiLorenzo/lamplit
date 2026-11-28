@@ -94,6 +94,8 @@ export const els = {
   addList: $('addList'),
   addName: $('addName'),
   addKeys: $('addKeys'),
+  emuArgs: $('emuArgs'),
+  emuKeys: $('emuKeys'),
   report: $('report'),
   reportText: $('reportText'),
   reportSave: /** @type {HTMLButtonElement} */ ($('reportSave')),
@@ -188,11 +190,30 @@ export const state = {
   },
   /**
    * Add a game (add.js): the list of programs, a folder of the PC, or naming the exe picked. `rows` are what the list
-   * shows now.
+   * shows now. Add an emulator goes through its own views: its exe, its folder of games, the types of file there with
+   * the arguments, and typing those.
    */
   add: {
-    /** @type {'list' | 'browse' | 'name'} */
+    /** @type {'list' | 'browse' | 'name' | 'emu-exe' | 'emu-folder' | 'emu-types' | 'emu-args'} */
     view: 'list',
+    /** @type {'list' | 'emulator'} where it opened: Add a game's list, or Add an emulator's first step */
+    start: 'list',
+    /**
+     * What Add an emulator has so far: the exe and the folder its browser was in when it was chosen, the folder of
+     * games and the one browsed to it, and its types of file, null while they are read.
+     */
+    emu: {
+      exe: '',
+      /** @type {import('./api.js').Folder | null} */
+      exeAt: null,
+      folder: '',
+      /** @type {import('./api.js').Folder | null} */
+      folderAt: null,
+      /** @type {import('./api.js').Extension[] | null} */
+      types: null,
+      /** @type {string[]} */
+      checked: [],
+    },
     /** @type {import('./api.js').Program[] | null} */
     programs: null,
     /** @type {import('./api.js').Folder | null} */
@@ -228,6 +249,8 @@ export const state = {
   quiet: null,
   /** @type {import('./api.js').Startup | null} */
   startup: null,
+  /** @type {import('./api.js').EmulatorsState | null} Settings > Emulators, null until read */
+  emulators: null,
   restore: {
     running: false,
     /** @type {import('./api.js').RestoreStep[]} */

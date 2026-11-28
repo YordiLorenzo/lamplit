@@ -25,7 +25,8 @@ export const commands = Object.fromEntries(rust().defined);
 // in the test.
 // earlyGames: a 'games' event brings this list while the answer to library_games (`games`) is still on its way.
 // padKind: the kind of controller Rust says was used last, before the page listened.
-const fakeTauri = ({ games, running = null, launchError = null, earlyGames = null, padKind = null, prefs = ipc('prefs'), update = { phase: 'idle', version: null, error: null }, news = null, details = ipc('details') }) => `
+// emulators: Settings > Emulators as Rust holds it, which the emulator commands change as Rust's would.
+const fakeTauri = ({ games, running = null, launchError = null, earlyGames = null, padKind = null, prefs = ipc('prefs'), update = { phase: 'idle', version: null, error: null }, news = null, details = ipc('details'), emulators = ipc('emulators') }) => `
   const commands = ${JSON.stringify(commands)};
   const values = ${JSON.stringify(values)};
   const sent = {
@@ -50,6 +51,7 @@ const fakeTauri = ({ games, running = null, launchError = null, earlyGames = nul
   document.addEventListener('securitypolicyviolation', (e) =>
     window.__errors.push('CSP blocked ' + e.blockedURI + ' (' + e.violatedDirective + ')'));
   let updateState = ${JSON.stringify(update)};
+  window.__emulators = ${JSON.stringify(emulators)};
   const replies = {
     library_games: ${JSON.stringify(games)},
     library_captures: [],
@@ -109,6 +111,30 @@ const fakeTauri = ({ games, running = null, launchError = null, earlyGames = nul
     startup_state: ${JSON.stringify(ipc('startup'))},
     startup_set: ({ on }) => ({ enabled: on }),
     restore_changes: [],
+    // As stores/emulators/custom.rs: set_on, add (its checks and its name for an exe no profile knows), remove.
+    emulators_state: () => window.__emulators,
+    emulators_set: ({ key, on }) => {
+      const found = window.__emulators.found.find((e) => e.key === key);
+      if (found) found.on = on;
+      return window.__emulators;
+    },
+    emulators_extensions: ${JSON.stringify(ipc('extensions'))},
+    emulators_add: ({ exe, folder, extensions, args }) => {
+      if (!exe.toLowerCase().endsWith('.exe')) throw { kind: 'player', message: exe + " isn't an exe on this PC's drives." };
+      if (!extensions.length) throw { kind: 'player', message: 'Choose at least one type of file to list.' };
+      const id = 'user-' + [...(exe + '|' + folder).toLowerCase()].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(16).padStart(8, '0');
+      // Named after the exe's folder ('\\\\' is one backslash once this template is a script).
+      const name = exe.split('\\\\').at(-2) ?? exe;
+      const s = window.__emulators;
+      s.added = [...s.added.filter((e) => e.id !== id), { id, name, exe, folder, extensions, args, games: 0 }];
+      return s;
+    },
+    emulators_remove: ({ id }) => {
+      const s = window.__emulators;
+      if (!s.added.some((e) => e.id === id)) throw { kind: 'player', message: "That emulator isn't in Lamplit any more." };
+      s.added = s.added.filter((e) => e.id !== id);
+      return s;
+    },
   };
   const early = ${JSON.stringify(earlyGames)};
   window.__TAURI__ = {

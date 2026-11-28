@@ -67,6 +67,12 @@ export const ICONS = {
   'i-system': lines('<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/>'),
   'i-settings': lines('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'),
   'i-add': lines('<path d="M12 5v14M5 12h14"/>'),
+  // A game cartridge, with its label and its contacts.
+  'i-emulator': lines('<path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v15.5H5V5a1.5 1.5 0 0 1 1.5-1.5z"/><rect x="8" y="6.5" width="8" height="6" rx="1"/><path d="M8.5 20.5v-3M12 20.5v-3M15.5 20.5v-3"/>'),
+  // Add an emulator: a file type to list or not, and the command line it starts with.
+  'i-checkbox': lines('<rect x="4.5" y="4.5" width="15" height="15" rx="3"/>'),
+  'i-checkbox-on': lines('<rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M8.5 12.3l2.5 2.5 4.8-5"/>'),
+  'i-args': lines(`${WINDOW}<path d="M7.5 11.5l2.5 2-2.5 2M12.5 15.5h4"/>`),
 
   // Power: the power symbol is for the PC itself.
   'i-power': lines('<path d="M12 3.8v7.4"/><path d="M7.2 6.6a7.5 7.5 0 1 0 9.6 0"/>'),

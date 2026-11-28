@@ -25,6 +25,9 @@ export function buttonBadge(button) {
   return `<b class="${cls}">${face}</b>`;
 }
 
+/** What ✕ does on a row of Add a game or Add an emulator, where it doesn't open a folder or a step. */
+const ADD_ACTIONS = { exe: 'Choose', script: 'Choose', program: 'Choose', usefolder: 'Choose', type: 'Select', args: 'Edit', emuadd: 'Add' };
+
 /** What ✕ does for a step the player can act on (state.js actionableStep). @param {import('./api.js').LaunchStep} s */
 export const stepAction = (s) => (s.key === 'window' ? 'Show the window' : `Open ${storeName(s.store) ?? 'the store app'}`);
 
@@ -62,11 +65,11 @@ export function showHints() {
     const list = detailChoices(g, state.running, state.closer, state.captures.items.length > 0);
     const choice = list[Math.min(state.detailsIdx, list.length - 1)];
     html = b('ok', choice.kind === 'play' ? choice.label : (choice.hold ?? 'Select')) + b('back', 'Close');
-  } else if (state.mode === 'add' && state.add.view === 'name') {
+  } else if (state.mode === 'add' && (state.add.view === 'name' || state.add.view === 'emu-args')) {
     html = b('ok', 'Select') + b('square', 'Delete') + b('triangle', 'Space') + b('back', 'Back');
   } else if (state.mode === 'add') {
     const kind = state.add.rows.filter((r) => r.kind)[state.add.idx]?.kind;
-    if (kind) html += b('ok', kind === 'exe' || kind === 'script' || kind === 'program' ? 'Choose' : 'Open');
+    if (kind) html += b('ok', ADD_ACTIONS[kind] ?? 'Open');
     html += b('back', 'Back');
   } else if (state.mode === 'report') {
     html = '<span>↑↓ Scroll</span>';

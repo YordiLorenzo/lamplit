@@ -17,7 +17,7 @@ import { paintVeil, releaseStage } from './veil.js';
 const CLOSE = SPRINGS.close;
 const faces = { menu: els.details, art: els.artPick, about: els.about, captures: els.capturesFace };
 
-/** @typedef {{ image: string, art: boolean, name: string }} Look  a cover's art (library.js coverLook) */
+/** @typedef {{ image: string, art: boolean, name: string, boxed: boolean }} Look  a cover's art (library.js coverLook) */
 
 /** Ends a lowering once the card has landed; a lift started meanwhile cancels it. */
 let landing = 0;
@@ -129,12 +129,12 @@ const CROSS_MS = 180;
  * @param {Look} look
  * @param {boolean} [fade]
  */
-export function face({ image, art, name }, fade = true) {
+export function face({ image, art, name, boxed }, fade = true) {
   const was = els.face.dataset.image;
   if (fade && was && was !== image) {
     // The art that was stays over the new one and fades out.
     const old = document.createElement('div');
-    old.className = 'was';
+    old.className = els.face.classList.contains('boxed') ? 'was boxed' : 'was';
     old.style.backgroundImage = was;
     els.face.prepend(old);
     // Held at nothing once faded, until it goes: a frame between the fade's end and its removal would show it again.
@@ -143,6 +143,7 @@ export function face({ image, art, name }, fade = true) {
   els.face.dataset.image = image;
   els.face.style.backgroundImage = image;
   els.face.classList.toggle('has-art', art);
+  els.face.classList.toggle('boxed', boxed);
   /** @type {HTMLElement} */ (els.face.querySelector('.name')).textContent = name;
 }
 

@@ -151,6 +151,44 @@ export function lightOf(rgba) {
   return rgba.length ? Number((sum / (rgba.length / 4) / 255).toFixed(3)) : 0;
 }
 
+/**
+ * A box this much wider than tall, or more, shows whole on its cover: libretro's boxes of SNES and N64 games (about
+ * 1.4) and of PlayStation and Game Boy games (about 1). NES and Mega Drive boxes (about 0.7) are near enough to a
+ * cover's 2:3 to fill it, as any art does.
+ */
+export const BOXED_RATIO = 0.8;
+/** The fill when a box's edge is all see-through: the cover's own (style.css .cover). */
+const COVER_FILL = [28, 26, 38];
+
+/**
+ * How an emulated game's box art shows on its 2:3 cover: a wide box whole, centred, over a fill in the colours of its
+ * own top and bottom edges, darkened, so it doesn't look like a hole; a narrow one fills the cover. The fill is a
+ * gradient: a CSS blur of the art would be worked out again on every frame the row moves, and the page's CSP lets no
+ * image be made from a canvas.
+ * @param {ArrayLike<number>} rgba  the box drawn small, as a canvas gives it back
+ * @param {number} width  of that copy, in pixels
+ * @param {number} height
+ * @param {number} ratio  the box's own width over its height
+ * @returns {{ boxed: boolean, fill: string }}
+ */
+export function boxLook(rgba, width, height, ratio) {
+  if (ratio < BOXED_RATIO) return { boxed: false, fill: '' };
+  /** A row's colour, each pixel counted by how opaque it is. @param {number} y */
+  const edge = (y) => {
+    const sum = [0, 0, 0, 0];
+    for (let i = y * width * 4; i < (y + 1) * width * 4; i += 4) {
+      const a = rgba[i + 3] / 255;
+      sum[0] += rgba[i] * a;
+      sum[1] += rgba[i + 1] * a;
+      sum[2] += rgba[i + 2] * a;
+      sum[3] += a;
+    }
+    const rgb = sum[3] ? sum.slice(0, 3).map((v) => v / sum[3]) : COVER_FILL;
+    return `rgb(${rgb.map((v) => Math.round(v * 0.45)).join(' ')})`;
+  };
+  return { boxed: true, fill: `linear-gradient(${edge(0)}, ${edge(height - 1)})` };
+}
+
 /** @param {number} ts Unix seconds, 0 for never @param {number} [now] Unix seconds */
 export function playedText(ts, now = Date.now() / 1000) {
   if (!ts) return '';
@@ -246,15 +284,24 @@ export function captureText(capture) {
 
 /**
  * The line under the name in a game's menu: its store, when it was last played and how long, as
- * "Steam · Played yesterday · 31 h". A game Lamplit never saw run has no time.
+ * "Steam · Played yesterday · 31 h". An emulated game has its platform and emulator in the store's place, as
+ * "PlayStation 2 · PCSX2". A game Lamplit never saw run has no time.
  * @param {Game} g
  * @param {string | null} store  the store's name, or what stands in for one
  * @param {number} [now] Unix seconds
  * @returns {string[]}
  */
 export function metaParts(g, store, now = Date.now() / 1000) {
-  return [store ?? 'Not from a store', playedText(g.last_played, now) || 'Not played yet', playTimeText(g.play_minutes)].filter(Boolean);
+  const from = g.emulator ? [g.emulator.platform, g.emulator.name].filter(Boolean).join(' · ') : (store ?? 'Not from a store');
+  return [from, playedText(g.last_played, now) || 'Not played yet', playTimeText(g.play_minutes)].filter(Boolean);
 }
+
+/**
+ * The home screen's pill for a game: its store's key, which the stylesheet upper-cases (STEAM), else the platform an
+ * emulator plays it on, else the emulator, else PC.
+ * @param {Game} g
+ */
+export const pillText = (g) => g.store ?? g.emulator?.platform ?? g.emulator?.name ?? 'pc';
 
 /**
  * A folder as the game menu shows it: the path to it, with its last separator, and its own name, which goes on a
@@ -315,14 +362,22 @@ export function storeWarning(g, stores) {
  * What narrows and orders the cover row, chosen in the Find panel.
  * @typedef {object} Find
  * @property {string} query  as typed
- * @property {StoreKey | 'pc' | null} store  'pc' for games outside any store, null for every game
+ * @property {Source | null} store  null for every game
  * @property {'played' | 'name'} sort  last played first (the order Rust sends), or A to Z
  */
 
-/** The store filter's order, the one Rust lists its stores in (stores/mod.rs ALL), then games outside any store. */
+/** Where a game comes from, for the store filter: a store, 'emulators', or 'pc' for any other game. @typedef {StoreKey | 'emulators' | 'pc'} Source */
+
+/**
+ * The store filter's order: the one Rust lists its stores in (stores/mod.rs ALL), then the games emulators start, then
+ * the other games outside any store.
+ */
 export const STORE_ORDER = /** @type {const} */ ([
-  'steam', 'epic', 'ea', 'ubisoft', 'rockstar', 'battlenet', 'gog', 'amazon', 'itch', 'xbox', 'pc',
+  'steam', 'epic', 'ea', 'ubisoft', 'rockstar', 'battlenet', 'gog', 'amazon', 'itch', 'xbox', 'emulators', 'pc',
 ]);
+
+/** @param {Game} g @returns {Source} */
+export const sourceOf = (g) => g.store ?? (g.emulator ? 'emulators' : 'pc');
 
 /** The longest search the field shows. */
 export const MAX_QUERY = 30;
@@ -389,7 +444,7 @@ export function rowOf(games, { query, store, sort }) {
   const named = matcher(query);
   const order = sort === 'name' ? byName : byPlayed;
   return games
-    .filter((g) => !g.hidden && (!store || (g.store ?? 'pc') === store) && named(g.name))
+    .filter((g) => !g.hidden && (!store || sourceOf(g) === store) && named(g.name))
     .sort((a, b) => Number(b.favourite) - Number(a.favourite) || order(a, b));
 }
 
@@ -403,7 +458,7 @@ export const narrowed = (find) => words(find.query).length > 0 || find.store !==
  * @param {Find['store']} chosen
  */
 export function storeChoices(games, chosen) {
-  const have = new Set([...games.map((g) => g.store ?? 'pc'), chosen]);
+  const have = new Set([...games.map(sourceOf), chosen]);
   return [null, ...STORE_ORDER.filter((s) => have.has(s))];
 }
 
@@ -445,6 +500,68 @@ export function nameAfter({ text, caps }, key, max) {
   const letter = key.toLowerCase() !== key.toUpperCase();
   if (!letter) return { text: text + key, caps };
   return { text: text + (caps ? key.toUpperCase() : key), caps: false };
+}
+
+/** What stands for the game's file in an emulator's arguments (stores/emulators/args.rs fill). */
+export const ROM = '{rom}';
+
+/**
+ * An emulator's arguments after a key of the arguments keyboard: a letter, digit or sign, 'rom' for the whole {rom},
+ * 'space', 'delete', 'clear' or 'shift'. Letters are lower case, as command lines mostly are; Shift makes the next
+ * one a capital. Delete takes a {rom} at the end away whole, as it went in.
+ * @param {Name} args
+ * @param {string} key
+ * @param {number} max
+ * @returns {Name}
+ */
+export function argsAfter({ text, caps }, key, max) {
+  if (key === 'shift') return { text, caps: !caps };
+  if (key === 'clear') return { text: '', caps: false };
+  if (key === 'delete') return { text: text.endsWith(ROM) ? text.slice(0, -ROM.length) : typed(text, key, max), caps };
+  if (key === 'space') return { text: typed(text, key, max), caps };
+  const add = key === 'rom' ? ROM : caps ? key.toUpperCase() : key;
+  if (text.length + add.length > max) return { text, caps };
+  return { text: text + add, caps: caps && key.toLowerCase() === key.toUpperCase() };
+}
+
+/**
+ * The arguments Lamplit starts an emulator added by hand with, {rom} standing for the game's file, as Rust fills them
+ * in (args.rs fill): the file alone when none are typed, the file last when they have no {rom}, and every {rom} as
+ * one quoted argument, also one the player put in quotes.
+ * @param {string} args  as typed
+ */
+export function argsLine(args) {
+  const quoted = `"${ROM}"`;
+  const t = args.trim();
+  if (!t) return quoted;
+  if (!t.includes(ROM)) return `${t} ${quoted}`;
+  return t.replaceAll(quoted, ROM).replaceAll(ROM, quoted);
+}
+
+/** @param {number} n */
+const gamesText = (n) => (n === 1 ? '1 game' : `${n} games`);
+
+/**
+ * The last step of Add an emulator: the types of file in its folder of games, each with how many there are and
+ * checked or not; then, set apart (style.css), the arguments it starts with and the row that adds it. Nothing but a
+ * line while the folder is read, or when it has no files that may be games.
+ * @param {import('./api.js').Extension[] | null} types  null while Lamplit reads the folder
+ * @param {string[]} checked  the types to list
+ * @param {string} args  as typed
+ * @returns {import('./folders.js').Row[]}
+ */
+export function emulatorTypeRows(types, checked, args) {
+  if (!types) return [{ kind: '', label: 'Reading the folder…' }];
+  if (!types.length) return [{ kind: '', label: 'No files here that may be games' }];
+  return [
+    ...types.map(({ extension, files }) => {
+      const on = checked.includes(extension);
+      const icon = /** @type {import('./icons.js').IconId} */ (on ? 'i-checkbox-on' : 'i-checkbox');
+      return { kind: 'type', id: extension, label: `.${extension} · ${files === 1 ? '1 file' : `${files} files`}`, on, icon };
+    }),
+    { kind: 'args', label: 'Arguments', value: argsLine(args) },
+    { kind: 'emuadd', label: 'Add emulator' },
+  ];
 }
 
 /** @typedef {{ x: number, y: number, width: number, height: number }} Box */
@@ -516,6 +633,7 @@ export const SECTIONS = [
   { key: 'controllers', title: 'Controllers', icon: 'i-controller' },
   { key: 'popups', title: 'Overlay and pop-ups', icon: 'i-popups' },
   { key: 'stores', title: 'Stores', icon: 'i-store' },
+  { key: 'emulators', title: 'Emulators', icon: 'i-emulator' },
   { key: 'screensaver', title: 'Screensaver', icon: 'i-screensaver' },
   { key: 'system', title: 'System', icon: 'i-system' },
   { key: 'updates', title: 'Check for updates', icon: 'i-restart' },
@@ -733,9 +851,15 @@ export function sectionSummary(key, state) {
     if (known.length && known.every((s) => s.account === 'signed-in')) return ['All signed in', 'good'];
     return [`${installed.length} installed`];
   }
-  if (key === 'hidden') {
-    const n = hiddenGames(state).length;
-    return [n === 1 ? '1 game' : `${n} games`];
+  if (key === 'hidden') return [gamesText(hiddenGames(state).length)];
+  if (key === 'emulators') {
+    const e = state.emulators;
+    if (!e) return ['…'];
+    const count = e.found.length + e.added.length;
+    if (!count) return ['None found'];
+    // The games in the library: an emulator switched off has none there.
+    const games = [...e.found.filter((x) => x.on), ...e.added].reduce((n, x) => n + x.games, 0);
+    return [`${count === 1 ? '1 emulator' : `${count} emulators`} · ${gamesText(games)}`];
   }
   if (key === 'power') return ['Sleep, restart, shut down, exit'];
   if (key === 'screensaver') {
@@ -826,6 +950,21 @@ export function sectionRows(key, state) {
       rows.push({ kind: 'steamport', label: 'Open it (PS button guard, Steam pop-ups in quiet mode)', value: onOff(prefs?.steam_devtools) });
       rows.push({ label: 'While it is open, any program on this PC can control Steam', value: '' });
     }
+  } else if (key === 'emulators') {
+    // Found ones switch with ✕; one added by hand goes once Cross is held, as a game added by hand does.
+    const e = state.emulators;
+    if (!e) rows.push({ label: 'Looking for emulators…', value: '' });
+    else if (!e.found.length && !e.added.length) rows.push({ label: 'No emulators found', value: '' });
+    if (e?.found.length) {
+      rows.push({ heading: 'Found on this PC' });
+      for (const x of e.found) rows.push({ kind: 'emulator', id: x.key, label: x.name, note: gamesText(x.games), value: onOff(x.on) });
+    }
+    // Add an emulator stands with the ones added by hand, under their heading once there is anything to tell apart.
+    if (e?.found.length || e?.added.length) rows.push({ heading: 'Added by hand' });
+    for (const x of e?.added ?? []) {
+      rows.push({ kind: 'emuremove', id: x.id, label: x.name, note: x.folder, value: gamesText(x.games), icon: 'i-remove', hold: 'Hold to remove' });
+    }
+    rows.push({ kind: 'addemulator', label: 'Add an emulator', value: '', icon: 'i-add' });
   } else if (key === 'screensaver') {
     rows.push({ kind: 'saverafter', adjust: true, label: 'Starts after', value: saverAfter(prefs?.screensaver_minutes ?? SAVER_DEFAULT.minutes) });
     rows.push({ kind: 'savernow', label: 'Show it now', value: '' });

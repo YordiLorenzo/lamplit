@@ -170,9 +170,16 @@ function push(from, way) {
  */
 const orKeep = (call) => call.catch(() => undefined);
 
+/**
+ * Readings and changes of Settings > Emulators so far. A reading that answers after a newer one, or after a change
+ * that answered with the state, is dropped: it read the emulators from before.
+ */
+let emulatorReads = 0;
+
 /** Everything the settings show, fetched together. */
 async function refreshSettings() {
-  const [stores, overlays, quiet, startup, sound, accessories, prefs, display] = await Promise.all([
+  const asked = ++emulatorReads;
+  const [stores, overlays, quiet, startup, sound, accessories, prefs, display, emulators] = await Promise.all([
     orKeep(api.storesStatus()),
     orKeep(api.overlayState()),
     orKeep(api.quietState()),
@@ -181,8 +188,10 @@ async function refreshSettings() {
     orKeep(api.accessoriesState()),
     orKeep(api.prefsState()),
     orKeep(api.displayMode()),
+    orKeep(api.emulatorsState()),
   ]);
   if (stores) setStores(stores);
+  if (emulators && asked === emulatorReads) state.emulators = emulators;
   state.overlays = overlays ?? state.overlays;
   state.quiet = quiet ?? state.quiet;
   state.startup = startup ?? state.startup;
@@ -208,6 +217,43 @@ export async function refreshAccessories() {
   state.accessories = accessories ?? state.accessories;
   state.sound = sound ?? state.sound;
   renderSettings();
+}
+
+/**
+ * New games came in: after a switch, an emulator added or removed, or any rescan, the emulators' counts may have
+ * changed, so Settings reads them again while it shows.
+ */
+export async function refreshEmulators() {
+  if (state.mode !== 'settings') return;
+  const asked = ++emulatorReads;
+  const emulators = await orKeep(api.emulatorsState());
+  if (!emulators || asked !== emulatorReads) return;
+  state.emulators = emulators;
+  if (state.mode === 'settings') renderSettings();
+}
+
+/**
+ * A change to the emulators, which answers with Settings > Emulators.
+ * @param {Promise<import('./api.js').EmulatorsState>} change
+ */
+async function changeEmulators(change) {
+  const asked = ++emulatorReads;
+  const emulators = await change;
+  if (asked === emulatorReads) state.emulators = emulators;
+}
+
+/**
+ * An emulator added by hand leaves Lamplit, with its games, once Cross has been held on it.
+ * @param {import('./state.js').Row} row
+ */
+async function removeEmulator(row) {
+  try {
+    await changeEmulators(api.emulatorsRemove(row.id));
+    toast(`${row.label} and its games are no longer in Lamplit.`, { icon: 'i-remove' });
+  } catch (e) {
+    toast(e.message, { warn: true });
+  }
+  if (state.mode === 'settings') renderSettings();
 }
 
 /** @param {import('./api.js').RestoreStep} step */
@@ -267,12 +313,20 @@ export function closeSettings() {
   showHints();
 }
 
-/** Back from Add a game: the plate narrows to Settings again, with focus on `focus`. @param {string} focus */
-function returnFromAdd(focus) {
+/**
+ * From Add a game to Settings: the plate narrows to it again, on `section` (null for the list of sections), with
+ * focus on `focus`. Back comes this way, and an emulator just added, to show it in Settings > Emulators.
+ * @param {string | null} section @param {string | null} focus @param {() => void} [sound]
+ */
+export function backFromAdd(section, focus, sound = sfx.back) {
   state.mode = 'settings';
-  state.settings = { section: null, focus, idx: 0, rows: [] };
+  state.typing = null;
+  els.add.classList.remove('on');
+  // Grown out of the empty home screen's line, the plate is Settings' from now on, and closes into the capsule.
+  els.settings.classList.remove('grown');
+  state.settings = { section, focus, idx: 0, rows: [] };
   const from = els.settings.getBoundingClientRect();
-  sfx.back();
+  sound();
   renderSettings();
   turnPlate('settings-from-add', from, 'close');
   refreshSettings();
@@ -460,8 +514,9 @@ export async function selectSetting() {
   const s = state.settings;
   const row = s.rows[s.idx];
   if (!row?.kind || row.kind === 'restorestep' || row.adjust || blocked(row) || (row.kind === 'stats' && statsBusy)) return;
-  // Add a game is pushed inside this plate; Back there comes back here, on its row.
-  if (row.kind === 'section' && row.key === 'add') return openAdd(() => returnFromAdd(rowKey(row)));
+  // Add a game, and Add an emulator, are pushed inside this plate; Back there comes back here, on its row.
+  if (row.kind === 'section' && row.key === 'add') return openAdd(() => backFromAdd(null, rowKey(row)));
+  if (row.kind === 'addemulator') return openAdd(() => backFromAdd('emulators', rowKey(row)), 'emulator');
   if (row.kind === 'report') return openReport(() => {
     state.mode = 'settings';
     const from = els.settings.getBoundingClientRect();
@@ -469,10 +524,11 @@ export async function selectSetting() {
     renderSettings();
     turnPlate('settings-from-report', from, 'close');
   });
-  // Restore, Restart, Shut down and Exit to Windows happen once Cross has been held on them.
+  // Restore, Restart, Shut down, Exit to Windows and removing an emulator happen once Cross has been held on them.
   if (row.hold) {
     sfx.move();
-    return hold(/** @type {HTMLElement} */ (els.settingsList.querySelector('.row.focus')), () => row.kind === 'restore' ? restoreChanges() : power(row));
+    const done = () => (row.kind === 'restore' ? restoreChanges() : row.kind === 'emuremove' ? removeEmulator(row) : power(row));
+    return hold(/** @type {HTMLElement} */ (els.settingsList.querySelector('.row.focus')), done);
   }
   sfx.open();
   if (row.kind === 'section') {
@@ -535,6 +591,9 @@ export async function selectSetting() {
       await api.setupStart();
     } else if (row.kind === 'store') {
       await api.storesOpen(row.store);
+    } else if (row.kind === 'emulator') {
+      const found = state.emulators?.found.find((x) => x.key === row.id);
+      await changeEmulators(api.emulatorsSet(row.id, !found?.on));
     } else if (row.kind === 'savernow') {
       showScreensaver();
     } else if (row.kind === 'unhide') {

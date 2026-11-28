@@ -34,8 +34,15 @@ function choice(id, on, ...content) {
   return el;
 }
 
-/** A store's logo and its name; games outside any store show as PC. @param {Find['store']} s */
-const storeFace = (s) => (s ? withStoreLogo(s === 'pc' ? null : s, s === 'pc' ? 'PC' : (storeName(s) ?? s)) : [icon('i-store'), 'All stores']);
+/**
+ * A store's logo and its name; the games emulators start show as Emulators, any other game outside a store as PC.
+ * @param {Find['store']} s
+ */
+function storeFace(s) {
+  if (!s) return [icon('i-store'), 'All stores'];
+  if (s === 'emulators') return [icon('i-emulator'), 'Emulators'];
+  return withStoreLogo(s === 'pc' ? null : s, s === 'pc' ? 'PC' : (storeName(s) ?? s));
+}
 
 /** The chip's mark that it opens a list upward. */
 function opensUp() {

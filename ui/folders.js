@@ -6,14 +6,16 @@ import { icon } from './state.js';
 
 /**
  * A heading, or a row: `kind` is what ✕ does there ('browse', 'program', 'drive', 'folder', 'exe', 'script',
- * 'picture', 'video'; '' for none), `path` the file or folder, `title` the name a game from it would get.
- * @typedef {{ heading?: string, kind?: string, label?: string, value?: string, path?: string, title?: string }} Row
+ * 'picture', 'video', and Add an emulator's; '' for none), `path` the file or folder, `title` the name a game from it
+ * would get. A row of a checklist has the `id` of what it checks and is `on` or not, with its own `icon`.
+ * @typedef {{ heading?: string, kind?: string, label?: string, value?: string, path?: string, title?: string, id?: string,
+ *   on?: boolean, icon?: import('./icons.js').IconId }} Row
  */
 
 /** Icons in front of a row, by its kind. */
 const ICONS = {
   browse: 'i-drive', drive: 'i-drive', folder: 'i-folder', exe: 'i-app', script: 'i-app', program: 'i-app',
-  picture: 'i-photo', video: 'i-play',
+  picture: 'i-photo', video: 'i-play', emulator: 'i-emulator', usefolder: 'i-check', args: 'i-args', emuadd: 'i-add',
 };
 
 /**
@@ -41,8 +43,14 @@ export function drawRows(list, rows, idx) {
       const row = document.createElement('div');
       const focus = r.kind && focusable.indexOf(r) === idx;
       row.className = `row ${r.kind || 'info'}${focus ? ' focus' : ''}`;
+      if (r.on !== undefined) {
+        row.classList.toggle('on', r.on);
+        row.setAttribute('role', 'checkbox');
+        row.setAttribute('aria-checked', String(r.on));
+      }
+      const glyph = r.icon ?? ICONS[r.kind];
       const label = document.createElement('span');
-      label.append(...(ICONS[r.kind] ? [icon(ICONS[r.kind])] : []), r.label);
+      label.append(...(glyph ? [icon(glyph)] : []), r.label);
       const value = document.createElement('span');
       value.className = 'value';
       value.textContent = r.value ?? '';
