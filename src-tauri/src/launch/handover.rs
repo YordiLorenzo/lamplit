@@ -74,10 +74,11 @@ impl Handover {
 
     /// One look at the windows, front first. `game_runs`: the game's processes run.
     pub fn poll(&mut self, windows: &[Seen], game_runs: bool, now: Instant) -> Next {
-        // The game's window that gets the screen once it draws: one over the screen, or any for a game in a window.
+        // The game's window over the screen, and the game's window that gets the screen once it draws: that one, or
+        // any for a game in a window.
         let windowed = self.windowed;
-        let over = |w: &Seen| w.game && (w.covers || windowed);
-        let up = |w: &Seen| over(w) && w.answers;
+        let over = |w: &Seen| w.game && w.covers;
+        let up = |w: &Seen| w.game && (w.covers || windowed) && w.answers;
         self.first_seen.retain(|id, _| windows.iter().any(|w| w.id == *id));
         self.covering_since.retain(|id, _| windows.iter().any(|w| w.id == *id && up(w)));
         self.running_since = if game_runs { Some(self.running_since.unwrap_or(now)) } else { None };
@@ -88,7 +89,7 @@ impl Handover {
             }
         }
         // Only windows that don't cover the screen: one that does gets it once it draws, however long that takes, and
-        // a splash next to it doesn't.
+        // a splash next to it doesn't. A game in a window whose window never answered in time gets it here too.
         if self.running_since.is_some_and(|t| now - t >= SETTLE)
             && !windows.iter().any(over)
             && let Some(w) = windows.iter().find(|w| w.game && !w.covers)
@@ -204,6 +205,15 @@ mod tests {
             (if t < 0.5 { Vec::new() } else { vec![Seen { answers: t >= 1.0, ..seen(GAME, true, false) }] }, true)
         });
         assert_eq!(found, [(1.5, Next::HandOver(GAME))], "the player would see the starting screen, not the game");
+    }
+
+    #[test]
+    fn a_game_in_a_window_that_never_answers_in_time_still_gets_the_screen_after_a_while() {
+        // Its thread busy loading: it doesn't answer Windows within 100 ms. The player is pointed at it, and it gets
+        // the screen when the game has run 12 s, as before a game outside any store got its window at once.
+        let (t0, mut h) = (Instant::now(), Handover::new(true));
+        let found = run(&mut h, t0, (0.0, 14.0), |_| (vec![Seen { answers: false, ..seen(GAME, true, false) }], true));
+        assert_eq!(found, [(5.0, Next::Hint { id: GAME, own: true }), (12.0, Next::HandOver(GAME))]);
     }
 
     #[test]

@@ -184,6 +184,10 @@ pub fn add(settings: &mut Settings, added: Added) -> Result<()> {
     if !on_a_drive(&added.folder) || !added.folder.is_dir() {
         return Err(Error::Player(format!("{} isn't a folder on this PC's drives.", added.folder.display())));
     }
+    // Read at every scan, a whole drive would hold up each one.
+    if added.folder.parent().is_none() {
+        return Err(Error::Player("Choose the folder your games are in, not a whole drive.".into()));
+    }
     if added.extensions.is_empty() {
         return Err(Error::Player("Choose at least one type of file to list.".into()));
     }
@@ -226,7 +230,7 @@ pub fn extensions(folder: &Path) -> Result<Vec<Extension>> {
         return Err(Error::Player(format!("{} isn't a folder on this PC's drives.", folder.display())));
     }
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-    for path in all_files(folder) {
+    for path in super::all_files(folder) {
         if let Some(x) = super::extension(&path).filter(|x| !NOT_GAMES.contains(&x.as_str())) {
             *counts.entry(x).or_default() += 1;
         }
@@ -234,24 +238,6 @@ pub fn extensions(folder: &Path) -> Result<Vec<Extension>> {
     let mut out: Vec<Extension> = counts.into_iter().map(|(extension, files)| Extension { extension, files }).collect();
     out.sort_by(|a, b| b.files.cmp(&a.files).then_with(|| a.extension.cmp(&b.extension)));
     Ok(out)
-}
-
-/// Every file in `folder` and below, as `files_in` walks it.
-fn all_files(folder: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let mut stack = vec![(folder.to_path_buf(), 0)];
-    while let Some((dir, depth)) = stack.pop() {
-        let Ok(listing) = std::fs::read_dir(&dir) else { continue };
-        for e in listing.flatten() {
-            let Ok(kind) = e.file_type() else { continue };
-            if kind.is_dir() && depth < 8 {
-                stack.push((e.path(), depth + 1));
-            } else if kind.is_file() && out.len() < 20_000 {
-                out.push(e.path());
-            }
-        }
-    }
-    out
 }
 
 #[cfg(test)]
@@ -319,6 +305,8 @@ mod tests {
             message(add(&mut settings, Added { folder: PathBuf::from(r"\\nas\roms"), ..emu.clone() }))
                 .contains("isn't a folder")
         );
+        let drive = Added { folder: PathBuf::from(r"C:\"), ..emu.clone() };
+        assert!(message(add(&mut settings, drive)).contains("not a whole drive"));
         assert!(settings.added.is_empty());
         add(&mut settings, Added { extensions: vec![".Z64".into()], ..emu.clone() }).unwrap();
         add(&mut settings, emu.clone()).unwrap();

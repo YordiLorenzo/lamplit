@@ -250,9 +250,19 @@ pub fn stem(path: &Path) -> String {
 
 /// The files with one of `extensions` (lower case, without the dot) in `dirs`, and in their folders too with
 /// `recursive`, A to Z. Paths that aren't on a drive are left out (`files::on_a_drive`), and so are hidden files.
-/// Stops at `MAX_FILES` files and `MAX_DEPTH` folders down, so a drive's root given as a game folder can't take the
-/// scan for ever.
 pub fn files_in(dirs: &[PathBuf], recursive: bool, extensions: &[&str]) -> Vec<PathBuf> {
+    walk(dirs, recursive, |p| extension(p).is_some_and(|x| extensions.contains(&x.as_str())))
+}
+
+/// The files in `dirs` (and their folders with `recursive`) that `keep` takes, A to Z. Stops at `MAX_FILES` files,
+/// `MAX_FOLDERS` folders and `MAX_DEPTH` folders down: a drive's root given as a game folder must not hold up every
+/// scan, which runs each time Lamplit comes forward.
+fn walk(dirs: &[PathBuf], recursive: bool, keep: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
+    walk_at_most(dirs, recursive, keep, 10_000)
+}
+
+/// `walk`, reading at most `max_folders` folders.
+fn walk_at_most(dirs: &[PathBuf], recursive: bool, keep: impl Fn(&Path) -> bool, max_folders: usize) -> Vec<PathBuf> {
     const MAX_FILES: usize = 20_000;
     const MAX_DEPTH: usize = 8;
     let mut out = Vec::new();
@@ -261,6 +271,10 @@ pub fn files_in(dirs: &[PathBuf], recursive: bool, extensions: &[&str]) -> Vec<P
     while let Some((dir, depth)) = stack.pop() {
         if !seen.insert(folder_key(&dir)) {
             continue;
+        }
+        if seen.len() > max_folders {
+            log::warn!("discovery: more than {max_folders} folders under {}; the rest is left out", dirs[0].display());
+            break;
         }
         let Ok(listing) = std::fs::read_dir(&dir) else { continue };
         for e in listing.flatten() {
@@ -273,7 +287,7 @@ pub fn files_in(dirs: &[PathBuf], recursive: bool, extensions: &[&str]) -> Vec<P
                 if recursive && depth < MAX_DEPTH {
                     stack.push((path, depth + 1));
                 }
-            } else if extension(&path).is_some_and(|x| extensions.contains(&x.as_str())) {
+            } else if keep(&path) {
                 out.push(path);
                 if out.len() >= MAX_FILES {
                     log::warn!("discovery: more than {MAX_FILES} games in {}; the rest is left out", dir.display());
@@ -283,6 +297,11 @@ pub fn files_in(dirs: &[PathBuf], recursive: bool, extensions: &[&str]) -> Vec<P
         }
     }
     sorted(out)
+}
+
+/// Every file in `dir` and below, as the scan walks it, for Add an emulator's checklist.
+pub fn all_files(dir: &Path) -> Vec<PathBuf> {
+    walk(&[dir.to_path_buf()], true, |_| true)
 }
 
 fn sorted(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
@@ -348,6 +367,13 @@ pub(crate) mod tests {
         let zip = put(&root.join(r"SNES\Pack.zip"), "PK");
         assert!(on_disk(&PathBuf::from(format!("{}#Racer (USA).sfc", zip.display()))));
         assert!(!on_disk(&root.join(r"SNES\Gone.zip#Racer (USA).sfc")));
+        // A tree bigger than the walk reads: it stops at its count of folders.
+        for n in 0..6 {
+            put(&root.join(format!(r"Big\{n}\Game {n}.iso")), "x");
+        }
+        let iso = |p: &Path| extension(p).as_deref() == Some("iso");
+        assert_eq!(walk_at_most(&[root.join("Big")], true, iso, 100).len(), 6);
+        assert!(walk_at_most(&[root.join("Big")], true, iso, 3).len() < 6, "the walk would read every folder");
         let _ = fs::remove_dir_all(root);
     }
 

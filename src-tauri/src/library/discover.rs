@@ -51,20 +51,23 @@ pub fn discover_all(
     }
     let roots: Vec<PathBuf> = installed.drives.iter().map(|d| d.join("Games")).collect();
     let mut loose = stores::loose::games(&games, &installed.game_exes, &roots, &installed.programs);
-    // An emulator is a source of games, not one: its tile would open only its menu.
-    let emulator_dirs: Vec<PathBuf> = summaries
-        .iter()
-        .map(|s| PathBuf::from(&s.exe))
-        .chain(emulators.added.iter().map(|a| a.exe.clone()))
-        .filter_map(|exe| exe.parent().map(Path::to_path_buf))
-        .collect();
-    loose.retain(|g| !emulator_dirs.iter().any(|d| folder_key(d) == folder_key(&g.dir) || holds(&g.dir, d)));
+    let exes: Vec<PathBuf> =
+        summaries.iter().map(|s| PathBuf::from(&s.exe)).chain(emulators.added.iter().map(|a| a.exe.clone())).collect();
+    without_emulators(&mut loose, &exes);
     log::info!("discovery outside stores: {}", names(&loose));
     for g in loose {
         add(&mut games, g);
     }
     stores::set_requirements(&mut games);
     (games, summaries)
+}
+
+/// Takes the emulators (`exes`) out of the games found outside any store: an emulator is a source of games, not one,
+/// and its tile would open only its menu. Only the emulator's own folder goes, as the scan names a game's folder: a
+/// game in a folder that also holds an emulator further down (Downloads, say) stays.
+fn without_emulators(loose: &mut Vec<Game>, exes: &[PathBuf]) {
+    let dirs: Vec<String> = exes.iter().map(|exe| folder_key(&stores::loose::game_folder(exe))).collect();
+    loose.retain(|g| !dirs.contains(&folder_key(&g.dir)));
 }
 
 /// `dir` holds the folder or file `inner`.
@@ -191,6 +194,20 @@ mod tests {
         // A game added by hand in a folder a store has since installed into stays the store's.
         let ids: Vec<&str> = games.iter().map(|g| g.id.as_str()).collect();
         assert_eq!(ids, ["steam:1", "manual:new"]);
+    }
+
+    #[test]
+    fn an_emulators_folder_isnt_a_game_but_a_folder_around_it_can_be() {
+        let found =
+            |dir: &str| Game::new(format!("pc:{dir}"), dir.into(), None, dir.into(), Launch::Uri(String::new()));
+        let mut loose = vec![found(r"D:\Games\RetroArch"), found(r"C:\Users\p\Downloads"), found(r"D:\Games\Racer")];
+        let exes = [
+            PathBuf::from(r"D:\Games\RetroArch\bin\retroarch.exe"),
+            PathBuf::from(r"C:\Users\p\Downloads\ppsspp_win\PPSSPPWindows64.exe"),
+        ];
+        without_emulators(&mut loose, &exes);
+        let ids: Vec<&str> = loose.iter().map(|g| g.name.as_str()).collect();
+        assert_eq!(ids, [r"C:\Users\p\Downloads", r"D:\Games\Racer"], "the game in Downloads would leave the row");
     }
 
     #[test]
