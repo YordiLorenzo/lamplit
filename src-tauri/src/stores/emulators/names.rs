@@ -11,9 +11,6 @@ pub fn clean(name: &str) -> String {
     while let Some(cut) = tag_start(title) {
         title = title[..cut].trim_end();
     }
-    if title.is_empty() {
-        title = name.trim();
-    }
     // Only underscores stand for spaces: a one-word title is often the game's own spelling ("EarthBound").
     let title = clean_name(&title.replace('_', " "));
     article_in_front(&title)

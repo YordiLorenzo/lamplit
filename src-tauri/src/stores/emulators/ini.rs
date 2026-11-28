@@ -47,11 +47,7 @@ pub fn is_true(value: Option<&str>) -> bool {
 /// path starts with one of `ExcludedPaths` (the games the player took off the list). Relative folders are in `dir`.
 pub fn game_list(text: &str, dir: &Path, extensions: &[&str]) -> Vec<PathBuf> {
     let folders = |key| values(text, "GameList", key).into_iter().filter_map(|v| resolve(dir, v)).collect::<Vec<_>>();
-    let excluded: Vec<String> = values(text, "GameList", "ExcludedPaths")
-        .into_iter()
-        .filter_map(|v| resolve(dir, v))
-        .map(|p| folder_key(&p))
-        .collect();
+    let excluded: Vec<String> = folders("ExcludedPaths").iter().map(|p| folder_key(p)).collect();
     let mut seen = HashSet::new();
     files_in(&folders("Paths"), false, extensions)
         .into_iter()

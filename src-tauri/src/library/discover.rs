@@ -77,11 +77,6 @@ fn without_emulators(loose: &mut Vec<Game>, exes: &[PathBuf]) {
     loose.retain(|g| !dirs.contains(&folder_key(&g.dir)) && !starts_one(g));
 }
 
-/// `dir` holds the folder or file `inner`.
-fn holds(dir: &Path, inner: &Path) -> bool {
-    folder_key(inner).starts_with(&format!("{}\\", folder_key(dir)))
-}
-
 fn keep_on_error(store: Store, found: Result<Vec<Game>>, previous: &[Game]) -> Vec<Game> {
     match found {
         Ok(games) => games,
@@ -105,6 +100,7 @@ fn names(games: &[Game]) -> String {
 /// stay off the row.
 pub fn reconcile_manual(games: &mut Vec<Game>, manual: Vec<Game>, removed: &[PathBuf]) {
     games.retain(|g| !g.manual || manual.iter().any(|m| m.id == g.id));
+    let holds = |dir: &Path, exe: &Path| folder_key(exe).starts_with(&format!("{}\\", folder_key(dir)));
     games.retain(|g| g.manual || g.store.is_some() || !removed.iter().any(|exe| holds(&g.dir, exe)));
     for mut g in manual {
         let key = folder_key(&g.dir);

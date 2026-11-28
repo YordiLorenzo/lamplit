@@ -48,7 +48,6 @@ const PLATFORM: &str = "PlayStation 3";
 const DISC: &str = "Sony - PlayStation 3";
 const DOWNLOAD: &str = "Sony - PlayStation 3 (Downloadable)";
 
-/// `--no-gui --fullscreen "<game>"`.
 fn start(_: &Install, rom: &Rom) -> String {
     args::join(&["--no-gui", "--fullscreen", &rom.path.to_string_lossy()])
 }

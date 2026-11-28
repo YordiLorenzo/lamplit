@@ -51,7 +51,6 @@ pub static PROFILE: Profile = Profile {
 const EXTENSIONS: &[&str] =
     &["gcm", "tgc", "bin", "iso", "ciso", "gcz", "wbfs", "wia", "rvz", "nfs", "wad", "dol", "elf", "json"];
 
-/// `-b -C Dolphin.Display.Fullscreen=True -C Dolphin.Interface.ConfirmStop=False -e "<rom>"`.
 fn start(_: &Install, rom: &Rom) -> String {
     let rom = rom.path.to_string_lossy();
     let fullscreen = "Dolphin.Display.Fullscreen=True";

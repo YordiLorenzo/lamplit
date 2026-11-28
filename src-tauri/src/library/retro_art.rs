@@ -246,9 +246,8 @@ where
     fn failed(&mut self, url: &str, e: &ureq::Error) {
         log::warn!("art: {url} failed: {e}");
         let host = Self::host(url);
-        // Too many requests: GitHub limits clients without an account, and every further request would fail too.
-        let limited = matches!(e, ureq::Error::StatusCode(429));
-        if (art::unreachable(e) || limited) && !self.offline.contains(&host) {
+        // Too many requests (429): GitHub limits clients without an account, and every further request would fail too.
+        if art::unreachable(e) || matches!(e, ureq::Error::StatusCode(429)) {
             log::warn!("art: {host} can't be reached, so no more art from it until the next scan");
             self.offline.push(host);
         }

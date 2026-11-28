@@ -35,7 +35,6 @@ pub static PROFILE: Profile = Profile {
 
 const DISCS: &[&str] = &["cdi", "cue", "chd", "gdi"];
 
-/// `-config window:fullscreen=yes "<rom>"`.
 fn start(_: &Install, rom: &Rom) -> String {
     args::join(&["-config", "window:fullscreen=yes", &rom.path.to_string_lossy()])
 }

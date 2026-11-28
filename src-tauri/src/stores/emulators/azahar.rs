@@ -49,7 +49,6 @@ const AZAHAR_TYPES: &[&str] =
     &["3ds", "3dsx", "app", "axf", "bcci", "bcxi", "cci", "cxi", "elf", "z3dsx", "zcci", "zcxi"];
 const LIME3DS_TYPES: &[&str] = &["3ds", "3dsx", "elf", "axf", "cci", "cxi", "app"];
 
-/// `-f "<rom>"`.
 fn start(_: &Install, rom: &Rom) -> String {
     args::join(&["-f", &rom.path.to_string_lossy()])
 }

@@ -45,7 +45,6 @@ const PLATFORM: &str = "PSP";
 /// libretro's name of the system (https://github.com/libretro-thumbnails/Sony_-_PlayStation_Portable).
 const SYSTEM: &str = "Sony - PlayStation Portable";
 
-/// `--fullscreen --pause-menu-exit "<rom>"`.
 fn start(_: &Install, rom: &Rom) -> String {
     args::join(&["--fullscreen", "--pause-menu-exit", &rom.path.to_string_lossy()])
 }

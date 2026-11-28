@@ -44,7 +44,6 @@ const GBA: &str = "Game Boy Advance";
 const GB: &str = "Game Boy";
 const GBC: &str = "Game Boy Color";
 
-/// `-f "<rom>"`.
 fn start(_: &Install, rom: &Rom) -> String {
     args::join(&["-f", &rom.path.to_string_lossy()])
 }

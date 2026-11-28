@@ -37,7 +37,6 @@ const PLATFORM: &str = "PlayStation 2";
 /// libretro's name of the system (https://github.com/libretro-thumbnails/Sony_-_PlayStation_2).
 const SYSTEM: &str = "Sony - PlayStation 2";
 
-/// `-batch -nogui -fullscreen -- "<rom>"`.
 fn start(_: &Install, rom: &Rom) -> String {
     args::join(&["-batch", "-nogui", "-fullscreen", "--", &rom.path.to_string_lossy()])
 }

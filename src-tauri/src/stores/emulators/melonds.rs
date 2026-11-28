@@ -26,7 +26,6 @@ pub static PROFILE: Profile = Profile {
     platform,
 };
 
-/// `-f "<rom>"`.
 fn start(_: &Install, rom: &Rom) -> String {
     args::join(&["-f", &rom.path.to_string_lossy()])
 }

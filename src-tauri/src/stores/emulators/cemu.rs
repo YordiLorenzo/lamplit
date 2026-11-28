@@ -47,7 +47,6 @@ const SYSTEM: &str = "Nintendo - Wii U";
 /// The files ScanGamePath lists.
 const FILES: &[&str] = &["wud", "wux", "iso", "wua", "wuhb"];
 
-/// `-f -g "<game>"`.
 fn start(_: &Install, rom: &Rom) -> String {
     args::join(&["-f", "-g", &rom.path.to_string_lossy()])
 }

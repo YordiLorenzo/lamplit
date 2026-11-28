@@ -39,7 +39,6 @@ const PLATFORM: &str = "Xbox";
 const SYSTEM: &str = "Microsoft - Xbox";
 const FILES: &[&str] = &["iso", "xiso"];
 
-/// `-full-screen -dvd_path "<game>"`.
 fn start(_: &Install, rom: &Rom) -> String {
     args::join(&["-full-screen", "-dvd_path", &rom.path.to_string_lossy()])
 }

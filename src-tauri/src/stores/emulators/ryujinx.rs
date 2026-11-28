@@ -42,7 +42,6 @@ const PLATFORM: &str = "Switch";
 /// The file types its game list can show (FileTypes.cs).
 const FILES: &[&str] = &["nsp", "pfs0", "xci", "nca", "nro", "nso"];
 
-/// `--fullscreen "<game>"`.
 fn start(_: &Install, rom: &Rom) -> String {
     args::join(&["--fullscreen", &rom.path.to_string_lossy()])
 }

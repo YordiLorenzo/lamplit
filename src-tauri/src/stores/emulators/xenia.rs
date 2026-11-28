@@ -41,7 +41,6 @@ const PLATFORM: &str = "Xbox 360";
 /// libretro's thumbnails for the Xbox 360 (https://github.com/libretro-thumbnails/Microsoft_-_Xbox_360).
 const SYSTEM: &str = "Microsoft - Xbox 360";
 
-/// `--fullscreen "<game>"`.
 fn start(_: &Install, rom: &Rom) -> String {
     args::join(&["--fullscreen", &rom.path.to_string_lossy()])
 }

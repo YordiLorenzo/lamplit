@@ -187,7 +187,7 @@ pub fn games(installed: &Installed, settings: &Settings, previous: &[Game]) -> (
         found.push(Summary {
             key: key.into(),
             name: install.profile.name.into(),
-            exe: path_string(&install.exe),
+            exe: install.exe.to_string_lossy().into_owned(),
             games: games.len(),
             on,
         });
@@ -312,10 +312,6 @@ fn sorted(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
 /// A file's extension in lower case.
 pub fn extension(path: &Path) -> Option<String> {
     path.extension().map(|x| x.to_string_lossy().to_lowercase())
-}
-
-fn path_string(p: &Path) -> String {
-    p.to_string_lossy().into_owned()
 }
 
 /// A path from an emulator's config, with `/` or `\`, quoted or not: a relative one is inside the emulator's folder
