@@ -9,8 +9,21 @@ Every release of Lamplit, newest first. The format follows
 ### Highlights
 
 - Your own art: a cover, background, logo and trailer from files on the PC.
+- Emulators: Lamplit finds the emulators on the PC and lists the games they already know, each started full screen.
 
 ### Added
+
+- Emulated games in the row. Lamplit finds RetroArch and the other emulators it knows (the list is in
+  [docs/emulators.md](docs/emulators.md)) wherever they are installed or unpacked, reads the game folders and game
+  lists each one keeps, and lists every game, named without its region and dump tags. A game on several discs shows
+  once. Play starts the emulator full screen with that game, and Close game in the dock closes the emulator. The
+  game's menu shows its platform and its emulator.
+- Art for emulated games: RetroArch's own thumbnails first, then libretro's, while **Find art online** is on. The
+  names of emulated games never go to Steam's store search.
+- **Settings > Emulators** lists the emulators found, each with its number of games and a switch, and the ones you
+  added.
+- **Add an emulator,** in **Settings > Add a game**, for any other emulator: choose its exe and a folder of games, tick
+  the types of file to list, and type arguments with `{rom}` if it needs more than the game's path.
 
 - Your own art, in **Change art > From a file on this PC**: Cover, Background, Logo and Trailer. Each opens the PC's
   drives and folders, as Add a game does, and lists the pictures (jpg, png, webp, avif, gif, bmp) or the videos (mp4,

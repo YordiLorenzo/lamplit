@@ -9,7 +9,8 @@ undo from the controller, no dialog that needs a mouse, and a TV that is set up 
 ## Done
 
 0.6.0 (not released yet) brings your own art: a cover, background, logo and trailer for any game, each from a file
-on the PC.
+on the PC. It also brings emulators: Lamplit finds the emulators on the PC and lists the games they keep, and Add a
+game adds any other emulator.
 
 0.5.1 (2026-11-17) brought games that start from a script: Add a game takes a .bat or .cmd file as well as
 an exe. Lamplit also finds each game in a folder that sorts games, such as `Games\PC`, and a DualSense Edge's back
@@ -100,8 +101,8 @@ Ideas we like, in no order and without a date:
 
 If you're looking for one of these, other tools do it well:
 
-- **Themes, add-ons and emulators:** [Playnite](https://playnite.link), or [ES-DE](https://www.es-de.org) for
-  emulators. Emulator shortcuts set up there can come into Lamplit (0.8).
+- **Themes and add-ons:** [Playnite](https://playnite.link), or [ES-DE](https://www.es-de.org). Emulator shortcuts
+  set up there can come into Lamplit (0.8).
 - **A store, friends and chat:** [Steam's Big Picture mode](https://store.steampowered.com/bigpicture).
 - **A streaming app of its own:** [Sunshine](https://github.com/LizardByte/Sunshine) with
   [Moonlight](https://moonlight-stream.org), or [Steam Remote Play](https://store.steampowered.com/remoteplay).
