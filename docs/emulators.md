@@ -153,13 +153,14 @@ Done:
   and one that doesn't answer in time still gets it after 12 s; a store's game and a PC game found outside any store
   keep the wait for their splash.
 
-In progress:
-
-- Proof on TOASTER.
-
+- Proof on TOASTER (2026-11-29): portable RetroArch in its own folder with the 240p Test Suite for NES and Game Boy,
+  and mGBA added by hand. Both start full screen, come in front of Lamplit in about 1.2 s, and close from the dock
+  with Lamplit back in front. The screenshots and the video are on the branch `pr-shots-emulators`. The 240p Test
+  Suite has no libretro art, so its covers come from RetroArch's thumbnails folder, made from the games' own screens.
 
 Left:
 
-- Proof on TOASTER: test emulators in `D:\Emulators` (portable RetroArch with the 240p Test Suite for NES and Game
-  Boy, mGBA added by hand), screenshots, one video. The 240p Test Suite has no libretro art, so its covers come
-  from RetroArch's thumbnails folder, made from the games' own screens.
+- Reductions the reduction pass found that were not made, as each needs a new page or TOASTER test for a few lines:
+  one parser for the file names in CUE and GDI sheets (`discs.rs`); DuckStation's `data_root` without its `Option`
+  and its `LOADABLE` list as `EXTENSIONS` plus bin and img; on the page, Add an emulator without `folderAt`, one
+  place for the panel cleanup in `backFromAdd`, and one shared sound and render for Back.
