@@ -25,6 +25,7 @@ pub mod custom;
 mod discs;
 mod installs;
 pub mod names;
+mod shortcut;
 
 pub use custom::Settings;
 
