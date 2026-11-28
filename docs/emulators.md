@@ -92,10 +92,10 @@ Each row is filled in from the cited source when that emulator's part lands. "St
 | Emulator | Platforms | Config, installed / portable | Game list | Start | Status |
 | --- | --- | --- | --- | --- | --- |
 | RetroArch | many | `%APPDATA%\retroarch.cfg` / `retroarch.cfg` beside the exe ([configuration.c](https://github.com/libretro/RetroArch/blob/master/configuration.c), `open_default_config_file`) | `playlist_directory` (default `:\playlists`), its `*.lpl` but `content_*.lpl`; the item's `core_path`, else the playlist's `default_core_path` ([playlist.c](https://github.com/libretro/RetroArch/blob/master/playlist.c)) | `retroarch.exe -f -L "<core>" "<rom>"` ([retroarch.c](https://github.com/libretro/RetroArch/blob/master/retroarch.c)) | done |
-| Dolphin | GameCube, Wii | | | | left |
-| PCSX2 | PlayStation 2 | | | | left |
-| DuckStation | PlayStation | | | | left |
-| PPSSPP | PSP | | | | left |
+| Dolphin | GameCube, Wii | `<user>\Config\Dolphin.ini`: the user folder is `UserConfigPath` in `HKCU\Software\Dolphin Emulator`, else `Documents\Dolphin Emulator` if it exists, else `%APPDATA%\Dolphin Emulator` / `User\Config\Dolphin.ini` beside the exe (`portable.txt`) | `[General]` `ISOPath<n>` (`ISOPaths` of them), `RecursiveISOPaths`; gcm tgc bin iso ciso gcz wbfs wia rvz nfs wad dol elf json; GameCube or Wii from the file's header | `Dolphin.exe -b -C Dolphin.Display.Fullscreen=True -C Dolphin.Interface.ConfirmStop=False -e "<rom>"` | done |
+| PCSX2 | PlayStation 2 | `Documents\PCSX2\inis\PCSX2.ini` / `inis\PCSX2.ini` beside the exe (`portable.ini` or `portable.txt`) | `[GameList]` `Paths`, `RecursivePaths`, without `ExcludedPaths`; iso bin img mdf gz cso zso chd elf | `pcsx2-qt.exe -batch -nogui -fullscreen -- "<rom>"` | done; Close game shows its confirm dialog when `UI.ConfirmShutdown` is on (the default) |
+| DuckStation | PlayStation | `Documents\DuckStation\settings.ini` if that folder exists, else `%LOCALAPPDATA%\DuckStation\settings.ini` / `settings.ini` beside the exe (`portable.txt`) | `[GameList]` `Paths`, `RecursivePaths`, without `ExcludedPaths`; cue iso chd ecm mds pbp ccd m3u, and PS-EXE files with a valid header | `duckstation-qt-x64-ReleaseLTCG.exe -batch -nogui -fullscreen -- "<rom>"` | done; Close game shows its confirm dialog when `Main.ConfirmPowerOff` is on (the default) |
+| PPSSPP | PSP | `<memstick>\PSP\SYSTEM\ppsspp.ini`: the memory stick is the first line of `installed.txt` beside the exe, else `Documents\PPSSPP` / `memstick\` beside the exe (no `installed.txt`) | `[Recent]` `FileName<n>`, `[General]` `CurrentDirectory`, `[PinnedPaths]`, and `PSP\GAME`; iso cso chd pbp elf prx, and folders holding EBOOT.PBP | `PPSSPPWindows64.exe --fullscreen --pause-menu-exit "<rom>"` | done; in 1.20.4 a game that quits goes back to PPSSPP's menu |
 | Cemu | Wii U | `%APPDATA%\Cemu\settings.xml` / `portable\settings.xml` beside the exe (before 2.0-89: `settings.xml` beside it) | `content` > `GamePaths` > `Entry` and the folders in them: .wud .wux .iso .wua .wuhb, `title.tmd`, title folders; installed titles in `mlc01\usr\title`; names from `title_list_cache.xml`, else `meta\meta.xml`; updates and DLC left out | `Cemu.exe -f -g "<game>"` | done |
 | Ryujinx, Ryubing | Switch | `%APPDATA%\Ryujinx\Config.json` / `Config.json` beside the exe, else in `portable\` | `game_dirs` and the folders in them, the types `shown_file_types` leaves on (nsp pfs0 xci nca nro nso) | `Ryujinx.exe --fullscreen "<game>"` | done; no flag quits it when the game ends, and closing it asks to confirm by default |
 | RPCS3 | PlayStation 3 | `%RPCS3_CONFIG_DIR%`, else beside the exe (no %APPDATA% place) | `config\games.yml` (older: `games.yml`) and `<dev_hdd0>\game\*` (`config\vfs.yml`); titles from PARAM.SFO, only the categories HG and DG | `rpcs3.exe --no-gui --fullscreen "<game>"` | done |
@@ -121,6 +121,8 @@ Done:
 - RetroArch (`retroarch.rs`). A game whose playlist names no installed core is left out, with a log line.
 - `installs.rs` and `shortcut.rs`: every place above, each cited, each testable without the registry.
 - Cemu, Ryujinx and Ryubing, RPCS3, Xenia Canary, xemu: their sources are in each file's top comment.
+- Dolphin, PCSX2, DuckStation, PPSSPP, with `ini.rs` (the INI reader and the `[GameList]` scan PCSX2 and DuckStation
+  share). Documents is Windows' known folder, which OneDrive may have moved.
 - Docs: architecture.md (folders, Emulators, data files, commands), CHANGELOG, ROADMAP.
 - Art (`library/retro_art.rs`): RetroArch's thumbnails, then libretro's server, then libretro's GitHub copies, and both
   hosts in security-and-privacy.md. The page crops a cover to 2:3, so a landscape box (SNES, N64) loses its sides: the
@@ -135,7 +137,6 @@ Done:
 
 In progress (one lane each, in its own worktree):
 
-- Dolphin, PCSX2, DuckStation, PPSSPP.
 - mGBA, melonDS, Flycast, Azahar and Lime3DS, Vita3K, shadPS4.
 - Settings > Emulators and Add an emulator, the game's menu line, Find, with page tests.
 
