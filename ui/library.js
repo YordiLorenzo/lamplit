@@ -174,6 +174,10 @@ export function openDetails() {
   showSheet('menu');
   lift(g.id, restingCover(), lookOf(g));
   layout();
+  // A long store or platform ("Nintendo Entertainment System · RetroArch") takes a line of its own rather than cut
+  // off when the game was played.
+  els.dMeta.classList.remove('two');
+  els.dMeta.classList.toggle('two', els.dMeta.scrollWidth > els.dMeta.clientWidth);
   sfx.open();
   showHints();
 }

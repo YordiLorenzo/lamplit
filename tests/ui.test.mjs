@@ -2843,6 +2843,7 @@ const emulated = (changes = {}) => like(ipc('emulated'), changes);
   const meta = await page.evaluate(() => document.getElementById('dMeta').textContent);
   check('its menu says the platform and the emulator where a store would be', meta === 'PlayStation 2 · PCSX2 · Played yesterday · 3 h', meta);
   await page.screenshot({ path: path.join(shots, 'menu-emulated.png') });
+  check('…on one line when it fits', !(await page.evaluate(() => document.getElementById('dMeta').classList.contains('two'))));
   await page.keyboard.press('Escape');
   await page.keyboard.press('ArrowRight');
   const epic = (await state(page)).store;
@@ -2870,6 +2871,24 @@ const emulated = (changes = {}) => like(ipc('emulated'), changes);
   await settled(page);
   s = await state(page);
   check('PC leaves the emulated game out', s.covers === 1 && s.focusName === 'Game 003', JSON.stringify(s));
+  await close(page);
+}
+
+// 33d2. A long platform and emulator, on TOASTER's screen (2194 x 1234 at 175%): they take a line of their own, so
+// when the game was played isn't cut off.
+{
+  const now = Math.floor(Date.now() / 1000);
+  const nes = { key: 'retroarch', name: 'RetroArch', platform: 'Nintendo Entertainment System' };
+  const page = await open({ scale: 1.75, games: [emulated({ emulator: nes, last_played: now - 3600, play_minutes: 0 })] }, { width: 2194, height: 1234 });
+  await page.keyboard.press('i');
+  await settled(page);
+  const line = await page.evaluate(() => {
+    const meta = document.getElementById('dMeta');
+    return { two: meta.classList.contains('two'), fits: meta.scrollWidth <= meta.clientWidth, text: meta.innerText };
+  });
+  check('a long platform and emulator take a line of their own, and nothing on the line is cut off',
+    line.two && line.fits && line.text.replace(/\s+/g, ' ').trim() === 'Nintendo Entertainment System · RetroArch Played today', JSON.stringify(line));
+  await page.screenshot({ path: path.join(shots, 'menu-emulated-long.png') });
   await close(page);
 }
 

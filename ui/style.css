@@ -623,6 +623,9 @@ body.launching .cover.focus { scale: 1.1; }
 #dMeta { flex: none; display: flex; align-items: center; font-size: 2.3vh; color: var(--ink-dim); white-space: nowrap; overflow: hidden; }
 #dMeta .dot { white-space: pre; }
 #dMeta .dot:has(+ :empty) { display: none; }
+#dMeta.two { flex-wrap: wrap; row-gap: .6vh; }
+#dMeta.two #dStore { flex-basis: 100%; }
+#dMeta.two #dStore + .dot { display: none; }
 /* A long name with every choice (a running game added by hand, with captures) can be taller than the plate: the
    choices then scroll, and the focused one stays in view (library.js). */
 #dChoices { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: grid; gap: .8vh; margin-top: 3vh; padding: .4vh; }

@@ -59,6 +59,7 @@ export const els = {
   sheet: $('sheet'),
   details: $('details'),
   dName: $('dName'),
+  dMeta: $('dMeta'),
   dStore: $('dStore'),
   dPlayed: $('dPlayed'),
   dTime: $('dTime'),
