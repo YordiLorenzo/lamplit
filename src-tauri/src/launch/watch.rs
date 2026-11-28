@@ -41,11 +41,11 @@ pub struct Watch {
     names: Vec<String>,
     /// A game outside any store, added by hand or found (Windows' game list may name an exe in Downloads), or started
     /// by an emulator: the exe Lamplit starts, and the processes seen coming from it. For an emulated game that is the
-    /// emulator, never every program in the emulator's folder: the player may open the emulator's menu there too. A script added by hand runs in no process of its own:
-    /// the cmd.exe that runs it, from `seed`, starts the game. Its folder can hold other programs too, so the game is
-    /// that exe and what it started, wherever that runs from (a launcher in `Launcher\` starts the game in `bin\`), and
-    /// not everything in the folder, as for a store's game. Shared by the copies of a watch: the watcher's looks add to
-    /// it (`track`), and the dock's close requests read it.
+    /// emulator, never every program in the emulator's folder: the player may open the emulator's menu there too. A
+    /// script added by hand runs in no process of its own: the cmd.exe that runs it, from `seed`, starts the game. Its
+    /// folder can hold other programs too, so the game is that exe and what it started, wherever that runs from (a
+    /// launcher in `Launcher\` starts the game in `bin\`), and not everything in the folder, as for a store's game.
+    /// Shared by the copies of a watch: the watcher's looks add to it (`track`), and the dock's close requests read it.
     launched: Option<(String, Arc<Mutex<Lineage>>)>,
     /// When this launch opened the game. What the player asked of the game before then was about an earlier session.
     pub opened: Instant,
