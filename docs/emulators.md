@@ -82,7 +82,7 @@ Each row is filled in from the cited source when that emulator's part lands. "St
 
 | Emulator | Platforms | Config, installed / portable | Game list | Start | Status |
 | --- | --- | --- | --- | --- | --- |
-| RetroArch | many | `%APPDATA%\RetroArch\retroarch.cfg` / `retroarch.cfg` beside the exe | `playlist_directory`, `*.lpl` | `retroarch.exe -f -L "<core>" "<rom>"` | in progress |
+| RetroArch | many | `%APPDATA%\retroarch.cfg` / `retroarch.cfg` beside the exe ([configuration.c](https://github.com/libretro/RetroArch/blob/master/configuration.c), `open_default_config_file`) | `playlist_directory` (default `:\playlists`), its `*.lpl` but `content_*.lpl`; the item's `core_path`, else the playlist's `default_core_path` ([playlist.c](https://github.com/libretro/RetroArch/blob/master/playlist.c)) | `retroarch.exe -f -L "<core>" "<rom>"` ([retroarch.c](https://github.com/libretro/RetroArch/blob/master/retroarch.c)) | done |
 | Dolphin | GameCube, Wii | | | | left |
 | PCSX2 | PlayStation 2 | | | | left |
 | DuckStation | PlayStation | | | | left |
@@ -104,21 +104,34 @@ Each row is filled in from the cited source when that emulator's part lands. "St
 Done:
 
 - This file.
+- The model (`stores/emulators/mod.rs`): `Profile`, `Install`, `Rom`, the game ids, `files_in`, and the wiring into
+  discovery (read side by side with the stores), the launch (`ExeArgs`, the game's file checked first), the watch
+  (the started exe and what came from it) and art (no Steam search for emulated games).
+- Names (`names.rs`), discs (`discs.rs`), arguments (`args.rs`), emulators added by hand and the switches
+  (`custom.rs`, `emulators.json`), the five commands for Settings > Emulators.
+- RetroArch (`retroarch.rs`). A game whose playlist names no installed core is left out, with a log line.
+- The first version of `installs.rs`: the installed-programs list, App Paths, Windows' game list, Scoop, WinGet,
+  common folders, emulators added by hand.
+- Docs: architecture.md (folders, Emulators, data files, commands), CHANGELOG, ROADMAP.
 - **Behind Lamplit** (reproduced with 0.5.1 on TOASTER with PPSSPP in a window, 2026-11-28): the handover gave a
   game's window the screen at once only when it covered the screen. A smaller window waited 12 s (`SETTLE`) behind the
   starting screen, which took the keyboard back from it at 5 s and after each Alt+Tab. Now, for a game outside any
   store (added by hand, found, or an emulator's), any window of the game's that answers for half a second gets the
   screen (`Handover::windowed`); a store's game keeps the wait for its splash.
 
-In progress:
+In progress (one lane each, in its own worktree):
 
-- The model (`stores/emulators/mod.rs`), RetroArch as the first emulator, the library and launch wiring.
+- Dolphin, PCSX2, DuckStation, PPSSPP.
+- Cemu, Ryujinx and Ryubing, RPCS3, Xenia Canary, xemu.
+- mGBA, melonDS, Flycast, Azahar and Lime3DS, Vita3K, shadPS4.
+- `installs.rs`: Start menu shortcuts, WinGet's links, sources for each place.
+- Art from RetroArch's thumbnails and libretro's (`library/retro_art.rs`), and its host in security-and-privacy.md.
+  libretro's thumbnail server answered 404 for every file on 2026-11-28; libretro's GitHub copies of the same files
+  answer, so they are the second source.
+- Settings > Emulators and Add an emulator, the game's menu line, Find, with page tests.
 
 Left:
 
-- Installs (`installs.rs`), names, discs, arguments.
-- The other emulators, in groups.
-- Art from RetroArch's thumbnails and libretro's server.
-- Settings > Emulators and Add an emulator, with page tests.
-- Docs: architecture.md, README, CHANGELOG, ROADMAP, security-and-privacy.md.
-- Proof on TOASTER: screenshots, one video.
+- README (the emulator list once the lanes land).
+- Proof on TOASTER: test emulators in `D:\Emulators` (portable RetroArch with the 240p Test Suite for NES and Game
+  Boy, mGBA), screenshots, one video.
