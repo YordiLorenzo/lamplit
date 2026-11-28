@@ -1,0 +1,121 @@
+# Emulators
+
+How Lamplit finds emulators and the games they keep, and how it starts one game. This file is the project state of
+the emulator work: the decisions with their reasons, what is done, what is in progress and what is left. Each part
+updates it when it lands.
+
+The request: [discussion #27](https://github.com/YordiLorenzo/lamplit/discussions/27) (2026-11-24). The maintainer
+decided to build it on 2026-11-28.
+
+## Decisions
+
+1. **Emulators are sources, like stores.** Lamplit finds each known emulator that is installed, reads the game
+   folders or game lists the emulator already keeps, and lists each game. The player sets nothing up. Reason: a player
+   who uses an emulator has told it where the games are already. Asking again is the setup step Playnite and LaunchBox
+   make the player do.
+2. **The code is in `src-tauri/src/stores/emulators/`, one file per emulator.** `mod.rs` holds the model and the
+   profile table, `installs.rs` finds installs, `names.rs` cleans names, `discs.rs` groups discs, `args.rs` builds
+   command lines, `custom.rs` keeps the emulators added by hand. Reason: one emulator's file format and command line
+   changes without the others, as with the stores.
+3. **Each fact about an emulator comes from its official docs or source code, cited in a comment.** That is where its
+   config is (portable and installed), which keys hold its game folders or game list, and the command line that starts
+   one game full screen and exits when the game's window closes. An emulator whose start can't be verified is left out.
+   Reason: a wrong guess starts the emulator's menu instead of the game, which is the bug the request is about.
+4. **A game's id is `emu:<emulator>:<rom key>`**, the key being the path in `folder_key` spelling. Reason: favourites,
+   hidden games, play time and chosen art are kept by id in games.json, and the path is what stays when the emulator's
+   list is rebuilt.
+5. **An emulated game's `dir` is its file (or the game's folder for a folder game).** Reason: the library keys games by
+   `dir`, the loose scan treats a game's `dir` as claimed, and Add a game refuses an exe inside a claimed folder. A
+   ROM folder as `dir` would merge every game in it into one, and would keep the player from adding a PC game next to
+   their ROMs.
+6. **The name** is the emulator's own title where it keeps one (RetroArch's label, RPCS3's and Vita3K's PARAM.SFO
+   title), else the file name. Region and dump tags at the end ("(USA)", "[!]", "(Rev 1)") are removed from both, and
+   ", The" at the end of a title moves to its front. Reason: the cover row is read from the couch; the tags say nothing
+   the player needs there.
+7. **A game on several discs shows once.** A .m3u in the folder is the game, and the files it lists go. Without one,
+   files that differ only in "(Disc N)" are one game that starts from disc 1. A .cue or .gdi hides the files it
+   names. Reason: the player picks a game, not a disc.
+8. **Starting** is the emulator's exe with its arguments, in the emulator's folder. Each profile passes the emulator's
+   own full-screen argument, so the game's window covers the screen and the handover takes it, and its "exit when the
+   game closes" argument (batch mode), so Close game and the game's own quit bring Lamplit back.
+9. **The watch counts the exe Lamplit started and the processes that came from it**, as for any game outside a store,
+   never the emulator's folder. Reason: the other games of that emulator run from the same folder, and a second
+   emulator window (the emulator's own menu, opened by the player) is not this game.
+10. **Art:** RetroArch's own downloaded thumbnails first (`thumbnails\<playlist>\Named_Boxarts`, `Named_Titles`,
+    `Named_Snaps`), then libretro's thumbnail server (`https://thumbnails.libretro.com/<System>/Named_Boxarts/<name>.png`,
+    with libretro's rule that `&*/:` + "`" + `<>?\|` become `_`) while Find art online is on. An emulated game's name is
+    never sent to Steam's store search: retro titles match the wrong Steam app. Change art still offers Steam's search.
+    Downloads go to `art\libretro\<System>\<kind>\<name>.png` in the data folder, laid out as on the server.
+11. **Settings > Emulators** lists the emulators found, each with its number of games and an on/off switch, and the
+    emulators added by hand, with Remove. Every screen works with the d-pad, Cross and Circle alone.
+12. **Add an emulator** (Settings > Add a game > Add an emulator): the player picks the emulator's exe with the drive
+    browser Add a game uses, then a folder of games, then which file types to list (a checklist of the extensions in
+    that folder). Lamplit starts `"<exe>" "<rom>"`, or the arguments line the player typed with `{rom}` in it. An exe
+    of a known emulator uses that emulator's profile. Reason: the request asks for "a user-defined emulator".
+13. **emulators.json** in the data folder keeps the switches and the emulators added by hand, through `data.rs`.
+14. **Lamplit never downloads emulators, BIOS files, cores or games, and never says where to get them.**
+15. **The emulator itself is not a game tile.** A known emulator's install folder counts as claimed in the scan for
+    games outside any store, as a store app's folder does. Reason: Windows' game list names an emulator's exe once it
+    has run full screen, and its tile would only open the emulator's menu. A tile the player added by hand stays.
+
+## How an emulator is found
+
+`installs.rs` looks in these places, for each profile's exe names, and keeps each exe once:
+
+- Windows' installed-programs list (the Uninstall keys): `InstallLocation`, else `DisplayIcon`.
+- App Paths (`HKLM` and `HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\<exe>`).
+- Scoop: `%SCOOP%` or `%USERPROFILE%\scoop`, and `%ProgramData%\scoop`, `apps\<app>\current\`.
+- WinGet's portable packages: `%LOCALAPPDATA%\Microsoft\WinGet\Packages\<id>_<source>\`.
+- Start menu shortcuts (`%APPDATA%` and `%ProgramData%\Microsoft\Windows\Start Menu\Programs`), read from the .lnk's
+  local path.
+- Windows' game list (Game Bar's `GameConfigStore`), which names an emulator's exe once it has run full screen.
+- Common folders: `Program Files`, `Program Files (x86)`, `%LOCALAPPDATA%\Programs`, and on each fixed drive
+  `Emulators`, `Games` and `Games\Emulators`, one folder down.
+- The emulators the player added by hand.
+
+A found exe is portable when the emulator's portable sign is next to it (each profile names it). Its config is then
+read from beside the exe, else from the emulator's place in the user's profile.
+
+## The emulators
+
+Each row is filled in from the cited source when that emulator's part lands. "Start" is the command line Lamplit runs.
+
+| Emulator | Platforms | Config, installed / portable | Game list | Start | Status |
+| --- | --- | --- | --- | --- | --- |
+| RetroArch | many | `%APPDATA%\RetroArch\retroarch.cfg` / `retroarch.cfg` beside the exe | `playlist_directory`, `*.lpl` | `retroarch.exe -f -L "<core>" "<rom>"` | in progress |
+| Dolphin | GameCube, Wii | | | | left |
+| PCSX2 | PlayStation 2 | | | | left |
+| DuckStation | PlayStation | | | | left |
+| PPSSPP | PSP | | | | left |
+| Cemu | Wii U | | | | left |
+| Ryujinx, Ryubing | Switch | | | | left |
+| RPCS3 | PlayStation 3 | | | | left |
+| Xenia Canary | Xbox 360 | | | | left |
+| xemu | Xbox | | | | left |
+| mGBA | Game Boy, GBA | | | | left |
+| melonDS | Nintendo DS | | | | left |
+| Flycast | Dreamcast | | | | left |
+| Azahar, Lime3DS | Nintendo 3DS | | | | left |
+| Vita3K | PS Vita | | | | left |
+| shadPS4 | PlayStation 4 | | | | left |
+
+## State
+
+Done:
+
+- This file.
+
+In progress:
+
+- The model (`stores/emulators/mod.rs`), RetroArch as the first emulator, the library and launch wiring.
+
+Left:
+
+- The "behind Lamplit" bug: reproduce with 0.5.1 on TOASTER, fix at the source for every game added by hand, a test
+  that fails without the fix.
+- Installs (`installs.rs`), names, discs, arguments.
+- The other emulators, in groups.
+- Art from RetroArch's thumbnails and libretro's server.
+- Settings > Emulators and Add an emulator, with page tests.
+- Docs: architecture.md, README, CHANGELOG, ROADMAP, security-and-privacy.md.
+- Proof on TOASTER: screenshots, one video.
