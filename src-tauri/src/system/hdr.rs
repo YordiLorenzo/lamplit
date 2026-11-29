@@ -146,6 +146,12 @@ pub fn put_back(id: &str) -> Result<Option<bool>> {
     }
 }
 
+/// HDR back to how it was, whichever game Lamplit changed it for. Returns the state put back.
+pub fn put_back_any() -> Result<Option<bool>> {
+    let _record = RECORD.lock();
+    load()?.map_or(Ok(None), |saved| undo(&saved))
+}
+
 /// Game `id`, which leaves HDR as it is, starts while Lamplit's change for another game stands: the change now goes
 /// back when this game closes. The other game's close would otherwise switch HDR in the middle of this one.
 pub fn hand_to(id: &str) -> Result<()> {

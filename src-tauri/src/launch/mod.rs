@@ -190,8 +190,9 @@ fn prepare(app: &AppHandle, game: &Game, generation: u64) -> Result<Option<Held>
 }
 
 /// HDR once Lamplit no longer waits for the game of launch `generation`: back to how it was, unless another game has it.
-/// A launch of another game that is on its way switched HDR for that game already. A game that runs now (this launch
-/// was cancelled or failed over it) gets its own HDR back.
+/// A launch of another game that is on its way switches HDR for that game, or puts it back when it stops. A game that
+/// runs now (this launch was cancelled or failed over it) gets its own HDR back. With neither, no game needs Lamplit's
+/// change, whichever game it was made for.
 fn hdr_after(app: &AppHandle, game: &Game, generation: u64) -> Result<()> {
     let launcher = app.state::<Launcher>();
     if launcher.starting().is_some_and(|g| g != generation) {
@@ -201,7 +202,7 @@ fn hdr_after(app: &AppHandle, game: &Game, generation: u64) -> Result<()> {
     match running.and_then(|id| app.state::<Library>().game(&id)) {
         Some(other) if other.hdr.wanted().is_some() => hdr::apply(&other.id, other.hdr).map(drop),
         Some(other) => hdr::hand_to(&other.id),
-        None => hdr::put_back(&game.id).map(drop),
+        None => hdr::put_back_any().map(drop),
     }
 }
 
