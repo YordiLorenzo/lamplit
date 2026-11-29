@@ -1,6 +1,7 @@
 // What happens between pressing Play and the game: every store app the game needs is started and signed in
-// (or the player is asked to sign in, and Lamplit carries on once they have), a pending update is announced, then
-// the game opens and watch.rs watches it. Each step is a line on Lamplit's starting screen.
+// (or the player is asked to sign in, and Lamplit carries on once they have), a pending update is announced, HDR is
+// switched as the game's menu says, then the game opens and watch.rs watches it. Each step is a line on Lamplit's
+// starting screen. Once Lamplit stops watching the game, HDR goes back to how it was.
 
 mod handover;
 mod session;
@@ -15,6 +16,7 @@ use crate::files::is_script;
 use crate::library::{Game, Launch};
 use crate::prefs;
 use crate::stores::{self, Account, Processes, Store, steam};
+use crate::system::hdr;
 use crate::win::{
     self,
     process::{Held, keep_awake},
@@ -149,7 +151,9 @@ pub fn start(app: &AppHandle, game: Game) {
         let before = watch::open_windows();
         // Store apps can take minutes to start, sign in or update; keep the PC and TV awake meanwhile.
         keep_awake(true);
-        match prepare(&app, &game, generation) {
+        let began = Instant::now();
+        let mut hdr_before = None;
+        match prepare(&app, &game, generation, &mut hdr_before) {
             Ok(started) => watch::watch_game(&app, generation, &game, &before, started),
             Err(Stop::Cancelled) => log::info!("launch of {} cancelled", game.name),
             Err(Stop::Failed(message)) => {
@@ -159,13 +163,22 @@ pub fn start(app: &AppHandle, game: Game) {
                 events::emit(&app, Event::Play(Play::Failed { id: &game.id, message: &message }));
             }
         }
+        if let Err(e) = hdr_after(&app, &game, generation, began, hdr_before) {
+            log::warn!("{}: Windows didn't put HDR back: {e}", game.name);
+        }
         keep_awake(false);
         app.state::<Launcher>().active.fetch_sub(1, Ordering::SeqCst);
     });
 }
 
-/// Starts the store apps the game needs and opens the game: the process its exe started, if Windows says.
-fn prepare(app: &AppHandle, game: &Game, generation: u64) -> Result<Option<Held>, Stop> {
+/// Starts the store apps the game needs and opens the game: the process its exe started, if Windows says. `hdr_before`:
+/// HDR and its record as this launch found them, once it gets to HDR.
+fn prepare(
+    app: &AppHandle,
+    game: &Game,
+    generation: u64,
+    hdr_before: &mut Option<hdr::Before>,
+) -> Result<Option<Held>, Stop> {
     for &store in &game.requires {
         ensure_store(app, game, store, generation)?;
     }
@@ -179,8 +192,48 @@ fn prepare(app: &AppHandle, game: &Game, generation: u64) -> Result<Option<Held>
     if !app.state::<Launcher>().is_current(generation) {
         return Err(Stop::Cancelled);
     }
+    *hdr_before = hdr::before().inspect_err(|e| log::warn!("{}: HDR's record wasn't read: {e}", game.name)).ok();
+    switch_hdr(app, game);
+    // Switching HDR takes a second or two while the screen goes dark: the player may have cancelled meanwhile.
+    if !app.state::<Launcher>().is_current(generation) {
+        return Err(Stop::Cancelled);
+    }
     step(app, &game.id, "game", StepState::Busy, &format!("Starting {}", game.name), None);
     Ok(open_game(game)?)
+}
+
+/// HDR once Lamplit no longer waits for the game of launch `generation`, which began at `began`.
+fn hdr_after(app: &AppHandle, game: &Game, generation: u64, began: Instant, before: Option<hdr::Before>) -> Result<()> {
+    let launcher = app.state::<Launcher>();
+    // A launch on its way switches HDR for its game, or puts it back when it stops.
+    if launcher.starting().is_some_and(|g| g != generation) {
+        return Ok(());
+    }
+    match launcher.running().filter(|(id, _)| *id != game.id) {
+        // A game started after this one took over: HDR is that game's.
+        Some((_, watch)) if watch.opened > began => Ok(()),
+        // This launch stopped over a game that runs: HDR and its record as they were before it.
+        Some(_) => before.map_or(Ok(()), hdr::go_back),
+        // No game needs Lamplit's change, whichever game it was made for.
+        None => hdr::put_back_any().map(drop),
+    }
+}
+
+/// HDR on or off as the game's menu says, before the game opens: games look at it as they start. A game that can't
+/// have it starts anyway.
+fn switch_hdr(app: &AppHandle, game: &Game) {
+    let Some(on) = game.hdr.wanted() else { return };
+    let label = if on { "HDR on" } else { "HDR off" };
+    let line = |state, label: &str| step(app, &game.id, "hdr", state, label, None);
+    line(StepState::Busy, &format!("{label}…"));
+    match hdr::apply(&game.id, game.hdr) {
+        Ok(false) if on => line(StepState::Warn, "This screen can't show HDR"),
+        Ok(_) => line(StepState::Ok, label),
+        Err(e) => {
+            log::warn!("{}: Windows didn't switch HDR: {e}", game.name);
+            line(StepState::Warn, &format!("Windows didn't switch {label}"));
+        }
+    }
 }
 
 fn update_text(u: &steam::Update) -> String {

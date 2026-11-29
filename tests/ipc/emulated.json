@@ -26,5 +26,6 @@
     "key": "pcsx2",
     "name": "PCSX2",
     "platform": "PlayStation 2"
-  }
+  },
+  "hdr": "as_it_was"
 }

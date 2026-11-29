@@ -1,11 +1,12 @@
 // What the player keeps per game, in games.json in the data folder: favourites, hidden games, when each game was
-// last played, how long Lamplit has seen it run, the art the player chose or gave it from files, and the games they
-// added by hand. Kept by
-// game id, so it outlives an uninstall and is there again after a reinstall.
+// last played, how long Lamplit has seen it run, the art the player chose or gave it from files, HDR while it runs,
+// and the games they added by hand. Kept by game id, so it outlives an uninstall and is there again after a
+// reinstall.
 
 use super::{ArtChoice, ArtKind, Game, manual, own_art};
 use crate::data;
 use crate::error::Result;
+use crate::system::hdr::Hdr;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -31,6 +32,9 @@ pub struct Entry {
     /// The names of the player's own files for the game, in art\own\ (own_art.rs).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub own_art: BTreeMap<ArtKind, String>,
+    /// As it was: Lamplit leaves HDR alone.
+    #[serde(skip_serializing_if = "is_as_it_was")]
+    pub hdr: Hdr,
     /// The game's name and exe, for a game the player added by hand.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub manual: Option<manual::Manual>,
@@ -85,6 +89,11 @@ impl UserData {
     }
 }
 
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
+fn is_as_it_was(hdr: &Hdr) -> bool {
+    *hdr == Hdr::AsItWas
+}
+
 /// games.json's entries, with 0.1.0's last-played times where they are later.
 fn merged(mut entries: BTreeMap<String, Entry>, played: HashMap<String, u64>) -> BTreeMap<String, Entry> {
     for (id, at) in played {
@@ -103,6 +112,7 @@ pub fn apply(g: &mut Game, entry: &Entry) {
     g.hidden = entry.hidden;
     g.art_choice = entry.art;
     g.own_art = own_art::paths(&entry.own_art);
+    g.hdr = entry.hdr;
     g.manual = entry.manual.is_some();
 }
 
@@ -181,5 +191,18 @@ mod tests {
         game.own_art.portrait = Some("left from before.png".into());
         apply(&mut game, &entries["gog:2"]);
         assert_eq!(game.own_art, crate::library::OwnArt::default());
+    }
+
+    #[test]
+    fn keeps_the_hdr_choice() {
+        let entry = Entry { hdr: Hdr::On, ..Entry::default() };
+        let json = serde_json::to_value(&entry).unwrap();
+        assert_eq!(json["hdr"], "on");
+        assert_eq!(serde_json::from_value::<Entry>(json).unwrap(), entry);
+        let mut game = Game::new("gog:1".into(), "G".into(), None, PathBuf::new(), Launch::Uri(String::new()));
+        apply(&mut game, &entry);
+        assert_eq!(game.hdr, Hdr::On);
+        // As it was, the default, isn't written.
+        assert!(serde_json::to_value(Entry::default()).unwrap().get("hdr").is_none());
     }
 }

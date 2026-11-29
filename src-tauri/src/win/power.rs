@@ -12,6 +12,7 @@ use windows::Win32::System::Shutdown::{
     InitiateShutdownW, SHTDN_REASON_FLAG_PLANNED, SHTDN_REASON_MAJOR_OTHER, SHTDN_REASON_MINOR_OTHER, SHUTDOWN_FLAGS,
     SHUTDOWN_POWEROFF, SHUTDOWN_RESTART,
 };
+use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::core::{Error, PCWSTR, Result};
 
@@ -21,6 +22,15 @@ pub fn sleep() -> Result<()> {
     // SAFETY: takes plain values: sleep rather than hibernate, `force` (ignored since Windows Vista), and wake events
     // (a controller, a timer) still allowed. It returns false and sets the last error when the PC can't sleep.
     if unsafe { SetSuspendState(false, false, false) } { Ok(()) } else { Err(Error::from_thread()) }
+}
+
+/// When Windows started, in seconds since 1970. A restart or a full shut down starts it again, fast startup's shut down
+/// doesn't. Moves when the clock is set.
+pub fn booted() -> u64 {
+    // SAFETY: takes nothing, and returns the milliseconds since Windows started.
+    let up = unsafe { GetTickCount64() } / 1000;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    now.saturating_sub(up)
 }
 
 pub fn restart() -> Result<()> {
