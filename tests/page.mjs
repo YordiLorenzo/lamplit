@@ -242,6 +242,18 @@ export const emit = (page, name, payload) => page.evaluate(([n, p]) => window.__
 export const until = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 3000 }).catch(() => {});
 /** Waits until every command the page called has answered. */
 export const idle = (page) => until(page, () => window.__pending === 0);
-/** Waits for transitions and one-off animations to end (the hero's drift never does), for layout and screenshots. */
-export const settled = (page) =>
-  until(page, () => document.getAnimations().every((a) => a.effect.getTiming().iterations === Infinity));
+/**
+ * Waits for transitions and one-off animations to end (the hero's drift never does), for layout and screenshots: none
+ * waits to start or runs, for 20 s at most. On a busy runner Chromium can hold an animation at its start for seconds
+ * before it runs. A wait of a fixed 3 s then ended with Settings' face still at its start, and a check measured it
+ * there (GitHub, 2026-11-29).
+ */
+export async function settled(page) {
+  const moving = () =>
+    page.evaluate(() =>
+      document.getAnimations().some((a) => a.effect.getTiming().iterations !== Infinity && (a.pending || a.playState === 'running'))
+    );
+  for (const end = Date.now() + 20_000; Date.now() < end && (await moving()); ) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
