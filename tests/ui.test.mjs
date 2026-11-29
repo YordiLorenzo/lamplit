@@ -1658,6 +1658,8 @@ const findView = (page) =>
   check('Esc on the narrowed row brings every game back', v.row.length === 3 && v.focused === 'Red Dead Redemption 2', `${v.row.length} ${v.focused}`);
   await page.keyboard.press('f');
   await page.keyboard.type('cel');
+  // The row slides as it narrows: a click goes where the cover stays, not where it passes (it missed on a slow runner).
+  await settled(page);
   const cover = await page.evaluate(() => {
     const r = document.querySelector('#track .cover.focus').getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
