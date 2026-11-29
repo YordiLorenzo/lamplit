@@ -146,26 +146,36 @@ pub fn put_back(id: &str) -> Result<Option<bool>> {
     }
 }
 
-/// Lamplit's change of HDR stands for game `id`.
-pub fn changed_for(id: &str) -> Result<bool> {
-    let _record = RECORD.lock();
-    Ok(load()?.is_some_and(|saved| saved.game == id))
-}
-
 /// HDR back to how it was, whichever game Lamplit changed it for. Returns the state put back.
 pub fn put_back_any() -> Result<Option<bool>> {
     let _record = RECORD.lock();
     load()?.map_or(Ok(None), |saved| undo(&saved))
 }
 
-/// Game `id`, which leaves HDR as it is, starts while Lamplit's change for another game stands: the change now goes
-/// back when this game closes. The other game's close would otherwise switch HDR in the middle of this one.
-pub fn hand_to(id: &str) -> Result<()> {
+/// HDR on Lamplit's screen and Lamplit's record of it, as a launch found them.
+pub struct Before {
+    saved: Option<Saved>,
+    screen: Option<Screen>,
+    on: Option<bool>,
+}
+
+pub fn before() -> Result<Before> {
     let _record = RECORD.lock();
-    match load()? {
-        Some(saved) if saved.game != id => save(Some(&Saved { game: id.into(), ..saved })),
-        _ => Ok(()),
+    let screen = lamplit_display();
+    Ok(Before { saved: load()?, screen, on: screen.and_then(display::hdr) })
+}
+
+/// HDR and its record back to how a launch found them: it stopped before its game ran, over a game that runs.
+pub fn go_back(before: Before) -> Result<()> {
+    let _record = RECORD.lock();
+    save(before.saved.as_ref())?;
+    if let (Some(screen), Some(on)) = (before.screen, before.on)
+        && display::hdr(screen) != Some(on)
+    {
+        display::set_hdr(screen, on)?;
+        log::info!("HDR back {} for the game that runs", if on { "on" } else { "off" });
     }
+    Ok(())
 }
 
 /// At Lamplit's start: when Windows has restarted since Lamplit changed HDR (a shut down while the game ran), the game

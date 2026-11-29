@@ -209,7 +209,7 @@ runs, Lamplit puts HDR back when it starts again. When Lamplit itself isn't runn
 Windows, or a crash), HDR stays until the next game from Lamplit closes, or until Restore Lamplit's changes. When you
 switch HDR in Windows while the game runs, Lamplit leaves it as you set it. With **As it was**, the default, Lamplit
 doesn't touch HDR. A game on As it was that starts while Lamplit's change for another game stands keeps that change
-until it closes.
+until it closes. A launch you cancel while another game runs leaves HDR as that game had it.
 
 ## Sound, controllers and the mouse
 
