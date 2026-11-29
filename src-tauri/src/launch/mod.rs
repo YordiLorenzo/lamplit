@@ -13,7 +13,7 @@ pub use watch::{game_windows, resume};
 use crate::error::{Error, Result};
 use crate::events::{self, Event, LaunchStep, Play, StepState};
 use crate::files::is_script;
-use crate::library::{Game, Launch};
+use crate::library::{Game, Launch, Library};
 use crate::prefs;
 use crate::stores::{self, Account, Processes, Store, steam};
 use crate::system::hdr;
@@ -161,9 +161,7 @@ pub fn start(app: &AppHandle, game: Game) {
                 events::emit(&app, Event::Play(Play::Failed { id: &game.id, message: &message }));
             }
         }
-        // The game has closed, or Lamplit no longer waits for it. When another game was started meanwhile, HDR is that
-        // game's now, and stays.
-        if let Err(e) = hdr::put_back(&game.id) {
+        if let Err(e) = hdr_after(&app, &game, generation) {
             log::warn!("{}: Windows didn't put HDR back: {e}", game.name);
         }
         keep_awake(false);
@@ -189,6 +187,22 @@ fn prepare(app: &AppHandle, game: &Game, generation: u64) -> Result<Option<Held>
     switch_hdr(app, game);
     step(app, &game.id, "game", StepState::Busy, &format!("Starting {}", game.name), None);
     Ok(open_game(game)?)
+}
+
+/// HDR once Lamplit no longer waits for the game of launch `generation`: back to how it was, unless another game has it.
+/// A launch of another game that is on its way switched HDR for that game already. A game that runs now (this launch
+/// was cancelled or failed over it) gets its own HDR back.
+fn hdr_after(app: &AppHandle, game: &Game, generation: u64) -> Result<()> {
+    let launcher = app.state::<Launcher>();
+    if launcher.starting().is_some_and(|g| g != generation) {
+        return Ok(());
+    }
+    let running = launcher.running_id().filter(|id| *id != game.id);
+    match running.and_then(|id| app.state::<Library>().game(&id)) {
+        Some(other) if other.hdr.wanted().is_some() => hdr::apply(&other.id, other.hdr).map(drop),
+        Some(other) => hdr::hand_to(&other.id),
+        None => hdr::put_back(&game.id).map(drop),
+    }
 }
 
 /// HDR on or off as the game's menu says, before the game opens: games look at it as they start. A game that can't

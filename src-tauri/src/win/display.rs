@@ -162,12 +162,14 @@ fn hdr_state(screen: Screen) -> Option<HdrState> {
     if info.ask() {
         return Some(HdrState { supported: info.flags & 1 << 4 != 0, on: info.flags & 1 << 5 != 0, own_switch: true });
     }
-    // DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO: bit 0 supported, bit 1 on.
+    // DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO: bit 0 supported, bit 1 on, bit 2 wide colour on an SDR screen (Auto color
+    // management), which isn't HDR.
     let mut info = Request::<2>::new(GET_ADVANCED_COLOR_INFO, screen, 0);
     if !info.ask() {
         return None;
     }
-    Some(HdrState { supported: info.flags & 1 != 0, on: info.flags & 2 != 0, own_switch: false })
+    let sdr_wide_colour = info.flags & 1 << 2 != 0;
+    Some(HdrState { supported: info.flags & 1 != 0 && !sdr_wide_colour, on: info.flags & 2 != 0, own_switch: false })
 }
 
 /// Whether Windows HDR is on for the screen. None when the screen can't show HDR, or has gone.
