@@ -33,8 +33,11 @@ pub struct Screen {
     output: u32,
 }
 
-/// The screens Windows shows the desktop on, each with its source mode's top left corner on the desktop.
-fn active_screens() -> Option<Vec<(Screen, Option<(i32, i32)>)>> {
+/// A screen's top left corner on the desktop.
+type Corner = (i32, i32);
+
+/// The screens Windows shows the desktop on, each with its corner.
+fn active_screens() -> Option<Vec<(Screen, Option<Corner>)>> {
     // A screen that comes or goes between the two calls changes how many entries there are: ask again.
     for _ in 0..3 {
         let (mut path_count, mut mode_count) = (0, 0);
@@ -86,13 +89,13 @@ pub fn screen_at(left: i32, top: i32) -> Option<Screen> {
 
 /// The monitor's device path: unlike `Screen`, it names the same monitor on the same connector after Windows restarts.
 pub fn monitor(screen: Screen) -> Option<String> {
-    let mut name = DISPLAYCONFIG_TARGET_DEVICE_NAME::default();
-    name.header = DISPLAYCONFIG_DEVICE_INFO_HEADER {
+    let header = DISPLAYCONFIG_DEVICE_INFO_HEADER {
         r#type: DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
         size: size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>() as u32,
         adapterId: LUID { LowPart: screen.adapter.0, HighPart: screen.adapter.1 },
         id: screen.output,
     };
+    let mut name = DISPLAYCONFIG_TARGET_DEVICE_NAME { header, ..Default::default() };
     // SAFETY: the header starts the request, and its size field is the size of the whole request.
     if unsafe { DisplayConfigGetDeviceInfo(&raw mut name.header) } != 0 {
         return None;
