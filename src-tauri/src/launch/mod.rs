@@ -194,6 +194,10 @@ fn prepare(
     }
     *hdr_before = hdr::before().inspect_err(|e| log::warn!("{}: HDR's record wasn't read: {e}", game.name)).ok();
     switch_hdr(app, game);
+    // Switching HDR takes a second or two while the screen goes dark: the player may have cancelled meanwhile.
+    if !app.state::<Launcher>().is_current(generation) {
+        return Err(Stop::Cancelled);
+    }
     step(app, &game.id, "game", StepState::Busy, &format!("Starting {}", game.name), None);
     Ok(open_game(game)?)
 }
