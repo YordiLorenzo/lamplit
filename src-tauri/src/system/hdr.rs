@@ -189,11 +189,12 @@ pub fn put_back_after_restart() -> Result<()> {
     }
 }
 
-/// Puts back the record's state, then forgets the record. Kept when Windows refused, to try again.
+/// Puts back the record's state, then forgets the record. Kept when Windows refused, to try again, and while the
+/// monitor isn't connected (a TV in standby may drop off).
 fn undo(saved: &Saved) -> Result<Option<bool>> {
-    let screen = screen_of(saved);
-    let back = to_put_back(saved, screen.and_then(display::hdr));
-    if let (Some(on), Some(screen)) = (back, screen) {
+    let Some(screen) = screen_of(saved) else { return Ok(None) };
+    let back = to_put_back(saved, display::hdr(screen));
+    if let Some(on) = back {
         display::set_hdr(screen, on)?;
         log::info!("{}: HDR back {}", saved.game, if on { "on" } else { "off" });
     }
@@ -205,6 +206,9 @@ fn undo(saved: &Saved) -> Result<Option<bool>> {
 pub fn restore() -> Result<String> {
     let _record = RECORD.lock();
     let Some(saved) = load()? else { return Ok("Lamplit hasn't changed HDR.".into()) };
+    if screen_of(&saved).is_none() {
+        return Ok("The screen Lamplit changed HDR on isn't connected. Try again once it is.".into());
+    }
     Ok(match undo(&saved)? {
         Some(true) => "HDR is on again.",
         Some(false) => "HDR is off again.",
