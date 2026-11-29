@@ -172,6 +172,18 @@ const fakeTauri = ({ games, running = null, launchError = null, earlyGames = nul
   };
 `;
 
+// The page is laid out for Windows' Segoe UI, which Linux and macOS don't have: their own fonts are wider or narrower,
+// and text that fits on Windows wraps or is cut off in the tests (CI's DejaVu Sans, 2026-11-29). So the tests give the
+// page Selawik, Microsoft's free stand-in for Segoe UI with the same widths (tests/fonts, OFL.txt), as Segoe UI. It
+// loads at once, and open() waits for it, so no measurement takes another font's widths.
+const segoeUi = `
+  for (const [file, weight] of [['selawik-light', '300'], ['selawik', '400'], ['selawik-semibold', '600'], ['selawik-bold', '700']]) {
+    const face = new FontFace('Segoe UI', 'url(/test-fonts/' + file + '.woff2)', { weight });
+    document.fonts.add(face);
+    face.load();
+  }
+`;
+
 /** Answers with a file from disk, or 404 when there is none. */
 export const serveFile = (route, file, headers) =>
   existsSync(file) ? route.fulfill({ path: file, headers }) : route.fulfill({ status: 404 });
@@ -189,9 +201,11 @@ export async function open(browser, uiDir, opts, viewport = { width: 1920, heigh
   const page = await browser.newPage({ viewport, screen: opts.screen ?? viewport, deviceScaleFactor: opts.scale ?? 1 });
   if (opts.now) await page.clock.setFixedTime(opts.now);
   if (opts.clock) await page.clock.install();
-  await page.route(`${pageOrigin}/**`, (route) =>
-    serveFile(route, path.join(uiDir, new URL(route.request().url()).pathname), { 'Content-Security-Policy': cspHeader })
-  );
+  await page.route(`${pageOrigin}/**`, (route) => {
+    const file = new URL(route.request().url()).pathname;
+    const dir = file.startsWith('/test-fonts/') ? path.join(here, 'fonts') : uiDir;
+    return serveFile(route, path.join(dir, file.replace(/^\/test-fonts\//, '/')), { 'Content-Security-Policy': cspHeader });
+  });
   // The hero image is read back to sample its colour, which needs the CORS header Tauri's asset protocol sends.
   await page.route(`${assetOrigin}/**`, (route) =>
     serveFile(route, decodeURIComponent(new URL(route.request().url()).pathname.slice(1)), {
@@ -211,10 +225,14 @@ export async function open(browser, uiDir, opts, viewport = { width: 1920, heigh
     });
   }
   await page.addInitScript(fakeTauri(opts));
+  await page.addInitScript(segoeUi);
   // A script Rust adds to every page before its own (src-tauri/src/probe.rs), as `init`.
   if (opts.init) await page.addInitScript(opts.init);
   await page.goto(`${pageOrigin}/${opts.file ?? 'index.html'}`);
   await page.waitForFunction(() => window.__logs.some((line) => line.startsWith('info ready')));
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
   return page;
 }
 
