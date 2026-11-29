@@ -6,6 +6,7 @@ use crate::data;
 use crate::error::{Error, Result};
 use crate::launch::window::lamplit_screen;
 use crate::win::display::{self, Screen};
+use crate::win::power;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
@@ -50,9 +51,13 @@ impl Hdr {
 struct Saved {
     /// The screen until Windows restarts.
     screen: Screen,
-    /// The monitor's device path, which still names it after Windows restarts. None in a record from before 0.5.2.
+    /// The monitor's device path, which still names it after Windows restarts.
     #[serde(default)]
     monitor: Option<String>,
+    /// When Windows started (`win::power::booted`), to tell a restart since. 0 in a record from a test build before
+    /// 0.5.2, which counts as one from an earlier start.
+    #[serde(default)]
+    booted: u64,
     /// HDR as it was before Lamplit changed it.
     before: bool,
     /// HDR as Lamplit set it.
@@ -60,21 +65,21 @@ struct Saved {
     game: String,
 }
 
-/// The record after HDR is `now` on `screen`, which shows `monitor`, and the game `id` wants it `on`: what was there
-/// before Lamplit's first change stays the state to go back to, and when that is what the game wants, nothing is left
-/// to put back.
+/// The record after HDR is `now` on `screen`, which shows `monitor`, since Windows started at `booted`, and the game
+/// `id` wants it `on`: what was there before Lamplit's first change stays the state to go back to, and when that is what
+/// the game wants, nothing is left to put back.
 fn next_record(
     saved: Option<Saved>,
-    (screen, monitor): (Screen, Option<String>),
+    (screen, monitor, booted): (Screen, Option<String>, u64),
     now: bool,
     on: bool,
     id: &str,
 ) -> Option<Saved> {
     let before = saved.map_or(now, |s| s.before);
-    (before != on).then(|| Saved { screen, monitor, before, set: on, game: id.into() })
+    (before != on).then(|| Saved { screen, monitor, booted, before, set: on, game: id.into() })
 }
 
-/// The record's screen now: found by its monitor, as Windows gives a screen a new id when it restarts.
+/// The record's screen now: found by its monitor, as Windows may give a screen a new id when it restarts.
 fn screen_of(saved: &Saved) -> Option<Screen> {
     saved.monitor.as_deref().map_or(Some(saved.screen), display::screen_of_monitor)
 }
@@ -129,7 +134,7 @@ fn set_for(id: &str, on: bool) -> Result<bool> {
         return Ok(false);
     };
     // Saved before the switch: should Lamplit stop before it puts HDR back, Restore Lamplit's changes still can.
-    save(next_record(saved, (screen, display::monitor(screen)), now, on, id).as_ref())?;
+    save(next_record(saved, (screen, display::monitor(screen), power::booted()), now, on, id).as_ref())?;
     if now != on {
         display::set_hdr(screen, on)?;
         log::info!("{id}: HDR switched {}", if on { "on" } else { "off" });
@@ -183,8 +188,8 @@ pub fn go_back(before: Before) -> Result<()> {
 pub fn put_back_after_restart() -> Result<()> {
     let _record = RECORD.lock();
     match load()? {
-        // The same monitor with a new screen id: Windows has restarted.
-        Some(saved) if screen_of(&saved).is_some_and(|s| s != saved.screen) => undo(&saved).map(|_| ()),
+        // Two minutes apart: the clock may have been set since.
+        Some(saved) if saved.booted.abs_diff(power::booted()) > 120 => undo(&saved).map(|_| ()),
         _ => Ok(()),
     }
 }
@@ -238,27 +243,27 @@ mod tests {
     #[test]
     fn the_state_from_before_the_first_change_is_the_one_put_back() {
         // HDR off, the game wants it on.
-        let first = next_record(None, (screen(), None), false, true, "a").unwrap();
+        let first = next_record(None, (screen(), None, 0), false, true, "a").unwrap();
         assert_eq!((first.before, first.set, first.game.as_str()), (false, true, "a"));
         // The next game wants it off while it is still on: what it was before Lamplit stays.
-        let second = next_record(Some(first.clone()), (screen(), None), true, false, "b");
+        let second = next_record(Some(first.clone()), (screen(), None, 0), true, false, "b");
         assert_eq!(second, None, "off is how it was: nothing left to put back");
-        let third = next_record(Some(first), (screen(), None), true, true, "b").unwrap();
+        let third = next_record(Some(first), (screen(), None, 0), true, true, "b").unwrap();
         assert_eq!((third.before, third.game.as_str()), (false, "b"), "the record follows the game now watched");
         // Already as the game wants it: nothing to put back.
-        assert_eq!(next_record(None, (screen(), None), true, true, "a"), None);
+        assert_eq!(next_record(None, (screen(), None, 0), true, true, "a"), None);
     }
 
     #[test]
-    fn a_record_from_before_the_monitor_was_kept_still_loads() {
+    fn a_record_from_a_test_build_still_loads() {
         let old = serde_json::json!({ "screen": { "adapter": [1, 0], "output": 4352 }, "before": false, "set": true, "game": "a" });
         let saved: Saved = serde_json::from_value(old).unwrap();
-        assert_eq!((saved.monitor, saved.screen), (None, screen()));
+        assert_eq!((saved.monitor, saved.booted, saved.screen), (None, 0, screen()));
     }
 
     #[test]
     fn hdr_the_player_switched_in_windows_stays() {
-        let saved = Saved { screen: screen(), monitor: None, before: false, set: true, game: "a".into() };
+        let saved = Saved { screen: screen(), monitor: None, booted: 0, before: false, set: true, game: "a".into() };
         assert_eq!(to_put_back(&saved, Some(true)), Some(false));
         assert_eq!(to_put_back(&saved, Some(false)), None, "switched off in Windows meanwhile");
         assert_eq!(to_put_back(&saved, None), None, "the screen has gone");
