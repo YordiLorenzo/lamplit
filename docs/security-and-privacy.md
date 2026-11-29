@@ -205,9 +205,11 @@ When a game's **HDR** is On or Off, Lamplit switches Windows HDR (**Settings > S
 screen Lamplit is on before the game opens, with the same Windows display call that Settings uses. It writes what
 HDR was before, the screen and the monitor's device path to `hdr-saved.json` first, and puts HDR back once the game
 closes, or once Lamplit stops waiting for a game that didn't start. When the PC shuts down or restarts while the game
-runs, Lamplit puts HDR back when it starts again. When you switch HDR in Windows while the game runs, Lamplit leaves it
-as you set it. With **As it was**, the default, Lamplit doesn't touch HDR. A game on As it was that starts while
-Lamplit's change for another game stands keeps that change until it closes.
+runs, Lamplit puts HDR back when it starts again. When Lamplit itself isn't running as the game closes (Exit to
+Windows, or a crash), HDR stays until the next game from Lamplit closes, or until Restore Lamplit's changes. When you
+switch HDR in Windows while the game runs, Lamplit leaves it as you set it. With **As it was**, the default, Lamplit
+doesn't touch HDR. A game on As it was that starts while Lamplit's change for another game stands keeps that change
+until it closes.
 
 ## Sound, controllers and the mouse
 

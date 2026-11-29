@@ -200,6 +200,8 @@ fn hdr_after(app: &AppHandle, game: &Game, generation: u64) -> Result<()> {
     }
     let running = launcher.running_id().filter(|id| *id != game.id);
     match running.and_then(|id| app.state::<Library>().game(&id)) {
+        // This launch changed nothing: the running game's HDR stays, also as the player switched it in Windows.
+        Some(_) if !hdr::changed_for(&game.id)? => Ok(()),
         Some(other) if other.hdr.wanted().is_some() => hdr::apply(&other.id, other.hdr).map(drop),
         Some(other) => hdr::hand_to(&other.id),
         None => hdr::put_back_any().map(drop),

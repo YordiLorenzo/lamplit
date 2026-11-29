@@ -146,6 +146,12 @@ pub fn put_back(id: &str) -> Result<Option<bool>> {
     }
 }
 
+/// Lamplit's change of HDR stands for game `id`.
+pub fn changed_for(id: &str) -> Result<bool> {
+    let _record = RECORD.lock();
+    Ok(load()?.is_some_and(|saved| saved.game == id))
+}
+
 /// HDR back to how it was, whichever game Lamplit changed it for. Returns the state put back.
 pub fn put_back_any() -> Result<Option<bool>> {
     let _record = RECORD.lock();
