@@ -194,7 +194,12 @@ fn prepare(app: &AppHandle, game: &Game, generation: u64) -> Result<Option<Held>
 /// HDR on or off as the game's menu says, before the game opens: games look at it as they start. A game that can't
 /// have it starts anyway.
 fn switch_hdr(app: &AppHandle, game: &Game) {
-    let Some(on) = game.hdr.wanted() else { return };
+    let Some(on) = game.hdr.wanted() else {
+        if let Err(e) = hdr::hand_to(&game.id) {
+            log::warn!("{}: HDR's record wasn't saved: {e}", game.name);
+        }
+        return;
+    };
     let label = if on { "HDR on" } else { "HDR off" };
     let line = |state, label: &str| step(app, &game.id, "hdr", state, label, None);
     line(StepState::Busy, &format!("{label}…"));

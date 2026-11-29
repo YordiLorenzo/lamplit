@@ -2,9 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 use windows::Win32::Devices::Display::{
-    DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_DEVICE_INFO_TYPE, DISPLAYCONFIG_MODE_INFO,
-    DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE, DISPLAYCONFIG_PATH_INFO, DisplayConfigGetDeviceInfo,
-    DisplayConfigSetDeviceInfo, GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
+    DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_DEVICE_INFO_TYPE,
+    DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE, DISPLAYCONFIG_PATH_INFO,
+    DISPLAYCONFIG_TARGET_DEVICE_NAME, DisplayConfigGetDeviceInfo, DisplayConfigSetDeviceInfo,
+    GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
 };
 use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, LUID, WIN32_ERROR};
 use windows::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
@@ -32,8 +33,8 @@ pub struct Screen {
     output: u32,
 }
 
-/// The screen whose top left corner is at `left`, `top` on the desktop, as `window::monitor` gives it.
-pub fn screen_at(left: i32, top: i32) -> Option<Screen> {
+/// The screens Windows shows the desktop on, each with its source mode's top left corner on the desktop.
+fn active_screens() -> Option<Vec<(Screen, Option<(i32, i32)>)>> {
     // A screen that comes or goes between the two calls changes how many entries there are: ask again.
     for _ in 0..3 {
         let (mut path_count, mut mode_count) = (0, 0);
@@ -69,12 +70,41 @@ pub fn screen_at(left: i32, top: i32) -> Option<Screen> {
             let corner = unsafe { mode.Anonymous.sourceMode.position };
             Some((corner.x, corner.y))
         };
-        return paths.iter().find(|p| at(p) == Some((left, top))).map(|p| Screen {
+        let screen = |p: &DISPLAYCONFIG_PATH_INFO| Screen {
             adapter: (p.targetInfo.adapterId.LowPart, p.targetInfo.adapterId.HighPart),
             output: p.targetInfo.id,
-        });
+        };
+        return Some(paths.iter().map(|p| (screen(p), at(p))).collect());
     }
     None
+}
+
+/// The screen whose top left corner is at `left`, `top` on the desktop, as `window::monitor` gives it.
+pub fn screen_at(left: i32, top: i32) -> Option<Screen> {
+    active_screens()?.into_iter().find(|(_, at)| *at == Some((left, top))).map(|(screen, _)| screen)
+}
+
+/// The monitor's device path: unlike `Screen`, it names the same monitor on the same connector after Windows restarts.
+pub fn monitor(screen: Screen) -> Option<String> {
+    let mut name = DISPLAYCONFIG_TARGET_DEVICE_NAME::default();
+    name.header = DISPLAYCONFIG_DEVICE_INFO_HEADER {
+        r#type: DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+        size: size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>() as u32,
+        adapterId: LUID { LowPart: screen.adapter.0, HighPart: screen.adapter.1 },
+        id: screen.output,
+    };
+    // SAFETY: the header starts the request, and its size field is the size of the whole request.
+    if unsafe { DisplayConfigGetDeviceInfo(&raw mut name.header) } != 0 {
+        return None;
+    }
+    let path = &name.monitorDevicePath;
+    let path = String::from_utf16_lossy(&path[..path.iter().position(|&c| c == 0).unwrap_or(path.len())]);
+    (!path.is_empty()).then_some(path)
+}
+
+/// The screen that shows `monitor` (its device path) now.
+pub fn screen_of_monitor(monitor: &str) -> Option<Screen> {
+    active_screens()?.into_iter().map(|(screen, _)| screen).find(|&s| self::monitor(s).as_deref() == Some(monitor))
 }
 
 /// DISPLAYCONFIG_DEVICE_INFO_TYPE values the windows crate doesn't name yet (Windows 11 24H2 added them).

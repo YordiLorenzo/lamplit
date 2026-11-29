@@ -130,6 +130,9 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(devices::accessories::load_sound_routing());
     app.manage(library::UserData::load());
     app.manage(stores::emulators::custom::Emulators::load());
+    if let Err(e) = system::hdr::put_back_after_restart() {
+        log::warn!("Windows didn't put HDR back after the restart: {e}");
+    }
     library::scan(app.handle());
     // The headset before the controllers: a controller's thread reads the headset's state.
     devices::headset::start(app.handle().clone());
