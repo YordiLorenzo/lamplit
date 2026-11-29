@@ -8,8 +8,8 @@ undo from the controller, no dialog that needs a mouse, and a TV that is set up 
 
 ## Done
 
-0.6.0 (not released yet) brings your own art: a cover, background, logo and trailer for any game, each from a file
-on the PC. It also brings emulators: Lamplit finds the emulators on the PC and lists the games they keep, and Add a
+0.5.2 (2026-11-29) brought your own art: a cover, background, logo and trailer for any game, each from a file
+on the PC. It also brought emulators: Lamplit finds the emulators on the PC and lists the games they keep, and Add a
 game adds any other emulator. And HDR per game: on, off or as it was, set in the game's menu, and back to how it was
 when the game closes.
 

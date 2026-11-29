@@ -1901,7 +1901,7 @@ dependencies = [
 
 [[package]]
 name = "lamplit"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "hidapi",
  "html5ever",
