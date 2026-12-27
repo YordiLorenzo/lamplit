@@ -251,8 +251,8 @@ export const idle = (page) => until(page, () => window.__pending === 0);
  * Waits for transitions and one-off animations to end (the hero's drift never does), for layout and screenshots. A
  * plate's morph that holds its shape counts until its end step puts the plate to rest. It gives up after 3 s, counted
  * from the last time an animation waited to start: on a busy runner Chromium can hold an animation at its start for
- * seconds, and a fixed 3 s then ended with Settings' face still at its start (GitHub, 2026-11-29). 20 s at most.
- * Then it waits for the page to draw a frame: a plate takes its face's size from a ResizeObserver (settings.js), which
+ * seconds, and a fixed 3 s then ended with Settings' face still at its start (GitHub, 2026-11-29). It waits 20 s at
+ * most for animations. Then it waits for the page to draw a frame: a plate takes its face's size from a ResizeObserver (settings.js), which
  * runs only then. A check made before it measured the face grown by a wrapped line and the plate not yet (GitHub,
  * 2026-12-01).
  */
