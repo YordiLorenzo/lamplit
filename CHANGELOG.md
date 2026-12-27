@@ -4,7 +4,7 @@ Every release of Lamplit, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow
 [Semantic Versioning](https://semver.org/).
 
-## 0.5.2 - 2026-11-29
+## 0.5.2 - 2026-12-27
 
 ### Highlights
 

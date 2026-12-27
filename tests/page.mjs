@@ -251,7 +251,10 @@ export const idle = (page) => until(page, () => window.__pending === 0);
  * Waits for transitions and one-off animations to end (the hero's drift never does), for layout and screenshots. A
  * plate's morph that holds its shape counts until its end step puts the plate to rest. It gives up after 3 s, counted
  * from the last time an animation waited to start: on a busy runner Chromium can hold an animation at its start for
- * seconds, and a fixed 3 s then ended with Settings' face still at its start (GitHub, 2026-11-29). 20 s at most.
+ * seconds, and a fixed 3 s then ended with Settings' face still at its start (GitHub, 2026-11-29). It waits 20 s at
+ * most for animations. Then it waits for the page to draw a frame: a plate takes its face's size from a ResizeObserver (settings.js), which
+ * runs only then. A check made before it measured the face grown by a wrapped line and the plate not yet (GitHub,
+ * 2026-12-01).
  */
 export async function settled(page) {
   const look = () =>
@@ -262,8 +265,19 @@ export async function settled(page) {
   let giveUp = Date.now() + 3000;
   for (const end = Date.now() + 20_000; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 50))) {
     const { done, waiting } = await look();
-    if (done) return;
+    if (done) break;
     if (waiting) giveUp = Date.now() + 3000;
-    else if (Date.now() >= giveUp) return;
+    else if (Date.now() >= giveUp) break;
   }
+  // A ResizeObserver made last is called last in a frame, after the page's own.
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const frame = new ResizeObserver(() => {
+          frame.disconnect();
+          resolve(undefined);
+        });
+        frame.observe(document.documentElement);
+      })
+  );
 }
