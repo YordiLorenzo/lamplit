@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ipc, like } from './fixtures.mjs';
-import { assetOrigin, emit, idle } from './page.mjs';
+import { assetOrigin, emit, idle, until } from './page.mjs';
 
 const read = (page) => page.evaluate(() => {
   const v = document.querySelector('#trailer');
@@ -144,10 +144,16 @@ export async function trailerTests({ browser, open, close, game, check, shots, h
   for (const failure of ['timeout', 'error', 'rejected', 'buffering']) {
     const page = await start();
     if (failure === 'timeout' || failure === 'rejected') await page.evaluate((kind) => {
-      HTMLMediaElement.prototype.play = () => kind === 'rejected' ? Promise.reject(new Error('play blocked')) : new Promise(() => {});
+      HTMLMediaElement.prototype.play = () => {
+        window.__played = true;
+        return kind === 'rejected' ? Promise.reject(new Error('play blocked')) : new Promise(() => {});
+      };
     }, failure);
     await page.clock.runFor(2600);
     await idle(page);
+    // play() comes once the stream's first chunks are in, which takes real time: the fade's timer starts only then.
+    // On a busy runner the clock moved on before it, and the video was still there (GitHub, 2026-11-29).
+    if (failure === 'rejected') await until(page, () => window.__played);
     if (failure === 'buffering') await page.locator('#trailer.on').waitFor();
     if (failure === 'error' || failure === 'buffering') await page.evaluate((kind) => {
       const video = document.querySelector('#trailer');
