@@ -194,11 +194,21 @@ pub struct Proc<'a> {
 
 /// The running processes and the exe each one runs from. To poll, keep one and `refresh` it: each process's exe is
 /// then looked up once. `default()` is empty until the first `refresh`.
-#[derive(Default)]
 pub struct Processes {
     sys: System,
     /// The exes sysinfo leaves empty, by process id and start time (see `refresh`).
     exes: HashMap<(u32, u64), Option<PathBuf>>,
+}
+
+/// An empty `System`. sysinfo fails here only on a system it doesn't support, and Windows is one it does.
+fn system() -> System {
+    System::new().expect("sysinfo supports Windows")
+}
+
+impl Default for Processes {
+    fn default() -> Self {
+        Processes { sys: system(), exes: HashMap::new() }
+    }
 }
 
 impl Processes {
@@ -269,7 +279,7 @@ impl Processes {
 /// The processes running an exe with one of these names (in any case). Reads only the names, so it is cheap to ask
 /// every few seconds, unlike `Processes`, which also reads each process's exe path.
 pub fn pids_named(names: &[&str]) -> Vec<u32> {
-    let mut sys = System::new();
+    let mut sys = system();
     sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
     sys.processes()
         .iter()
